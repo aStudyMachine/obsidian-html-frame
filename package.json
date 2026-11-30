@@ -1,0 +1,33 @@
+{
+  "name": "obsidian-html-frame",
+  "version": "0.1.0",
+  "description": "Render HTML files embedded in your notes as framed cards: isolated content, measured height, and a resizeable expanded viewer.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "gen-vault": "node scripts/gen-vault.mjs",
+    "guard": "node scripts/guard.mjs",
+    "check": "npm run guard && npm run build && npm test"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "html",
+    "iframe",
+    "embed"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.25",
+    "jsdom": "^25.0.1",
+    "obsidian": "^1.13.1",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.7"
+  }
+}

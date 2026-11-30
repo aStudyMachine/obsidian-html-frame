@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { isHtmlPath, parseEmbedRef, parseSizeToken, sanitizeLength } from "../../src/parse/embed-ref";
+
+describe("isHtmlPath", () => {
+	it("识别 .html / .htm，忽略查询串与锚点", () => {
+		expect(isHtmlPath("a/b/report.html")).toBe(true);
+		expect(isHtmlPath("report.htm")).toBe(true);
+		expect(isHtmlPath("report.HTML")).toBe(true);
+		expect(isHtmlPath("report.html#top")).toBe(true);
+	});
+
+	it("拒绝其它扩展名与无扩展名", () => {
+		expect(isHtmlPath("note.md")).toBe(false);
+		expect(isHtmlPath("image.png")).toBe(false);
+		expect(isHtmlPath("README")).toBe(false);
+		expect(isHtmlPath("")).toBe(false);
+	});
+});
+
+describe("sanitizeLength", () => {
+	it("放行常见单位", () => {
+		expect(sanitizeLength("700px")).toBe("700px");
+		expect(sanitizeLength("100%")).toBe("100%");
+		expect(sanitizeLength("70vh")).toBe("70vh");
+		expect(sanitizeLength(" 2.5rem ")).toBe("2.5rem");
+		expect(sanitizeLength("0")).toBe("0");
+	});
+
+	it("挡掉 calc() / var() 等需要求值的形式", () => {
+		expect(sanitizeLength("calc(100% - 20px)")).toBeUndefined();
+		expect(sanitizeLength("var(--h)")).toBeUndefined();
+		expect(sanitizeLength("inherit")).toBeUndefined();
+		expect(sanitizeLength("700px; background: red")).toBeUndefined();
+	});
+});
+
+describe("parseSizeToken：原生形态", () => {
+	it("单值 = 宽", () => {
+		expect(parseSizeToken("100")).toEqual({ width: "100px", height: undefined });
+	});
+
+	it("WxH 两值", () => {
+		expect(parseSizeToken("100x200")).toEqual({ width: "100px", height: "200px" });
+	});
+
+	it("允许 x 两侧空格", () => {
+		expect(parseSizeToken("100 x 200")).toEqual({ width: "100px", height: "200px" });
+	});
+});
+
+describe("parseSizeToken：CSS 形态", () => {
+	it("width / height 同时给出", () => {
+		expect(parseSizeToken("width: 100%; height: 700px")).toEqual({ width: "100%", height: "700px" });
+	});
+
+	it("只给 height", () => {
+		expect(parseSizeToken("height: 700px")).toEqual({ width: undefined, height: "700px" });
+	});
+
+	it("CSS 形态优先于原生形态", () => {
+		expect(parseSizeToken("100x200; height: 300px")).toEqual({ width: "100px", height: "300px" });
+	});
+
+	it("多个管道取值不截断（sizeToken 来自 alt 整段）", () => {
+		expect(parseSizeToken("width: 100%|height: 700px")).toEqual({ width: "100%", height: "700px" });
+	});
+
+	it("忽略未知属性", () => {
+		expect(parseSizeToken("width: 50%; border: 1px solid red")).toEqual({ width: "50%", height: undefined });
+	});
+
+	it("无法解析时返回空意图，不抛错", () => {
+		expect(parseSizeToken("some caption")).toEqual({ width: undefined, height: undefined });
+		expect(parseSizeToken("")).toEqual({ width: undefined, height: undefined });
+	});
+});
+
+describe("parseEmbedRef", () => {
+	function embed(src: string, alt?: string): HTMLElement {
+		const el = document.createElement("div");
+		el.classList.add("internal-embed");
+		el.setAttribute("src", src);
+		if (alt !== undefined) el.setAttribute("alt", alt);
+		return el;
+	}
+
+	it("path 取 src，sizeToken 取 alt（与 Obsidian 的 alt 机制一致）", () => {
+		const ref = parseEmbedRef(embed("assets/a.html", "width: 100%; height: 700px"));
+		expect(ref?.path).toBe("assets/a.html");
+		expect(ref?.sizeToken).toBe("width: 100%; height: 700px");
+		expect(ref?.size).toEqual({ width: "100%", height: "700px" });
+	});
+
+	it("无 alt 时退化为无尺寸意图", () => {
+		const ref = parseEmbedRef(embed("a.html"));
+		expect(ref?.sizeToken).toBe("");
+		expect(ref?.size).toEqual({ width: undefined, height: undefined });
+	});
+
+	it("src 里带管道时就地切分", () => {
+		const ref = parseEmbedRef(embed("a.html|100x200"));
+		expect(ref?.path).toBe("a.html");
+		expect(ref?.size).toEqual({ width: "100px", height: "200px" });
+	});
+
+	it("src 为空返回 null", () => {
+		expect(parseEmbedRef(embed(""))).toBe(null);
+	});
+
+	it("实时预览把原生宽度搬到 width 属性上，alt 为空时也要认", () => {
+		const el = embed("a.html", "");
+		el.setAttribute("width", "100");
+		const ref = parseEmbedRef(el);
+		expect(ref?.size.width).toBe("100px");
+		expect(ref?.size.height).toBeUndefined();
+	});
+
+	it("实时预览的 width + height 属性都要认", () => {
+		const el = embed("a.html", "");
+		el.setAttribute("width", "100");
+		el.setAttribute("height", "200");
+		expect(parseEmbedRef(el)?.size).toEqual({ width: "100px", height: "200px" });
+	});
+
+	it("alt 存在时属性不得覆盖 alt（CSS 形态优先）", () => {
+		const el = embed("a.html", "height: 700px");
+		el.setAttribute("width", "100");
+		const ref = parseEmbedRef(el);
+		expect(ref?.size.width).toBe("100px");
+		expect(ref?.size.height).toBe("700px");
+	});
+
+	it("非数字的 width 属性被忽略", () => {
+		const el = embed("a.html", "");
+		el.setAttribute("width", "100%");
+		expect(parseEmbedRef(el)?.size.width).toBeUndefined();
+	});
+});

@@ -1,0 +1,190 @@
+/**
+ * 展开查看器：打开 / 视口上限 / 内容渲染 / 拖边 / Esc / 遮罩 / 关闭按钮 / 双击外框。
+ *
+ * 四个必须照做的注意点（踩过）：
+ * - 同一 leaf 里源码视图与预览视图并存，querySelector 会先命中隐藏副本，必须筛可见元素。
+ * - 卡片的 toolbar 默认 opacity:0 + pointer-events:none，靠 :hover 显示；
+ *   无头环境没有真实 hover，点之前先把 toolbar 显式点亮，否则点击落空。
+ * - Esc 走 Modal 的 scope.register，DOM dispatchEvent 不进 scope，必须用 CDP Input.dispatchKeyEvent。
+ * - 页面内的 helper 必须在页面里赋值，表达式里不能引用 Node 侧变量。
+ */
+import { openNote, reveal } from "../lib/obsidian.mjs";
+import { waitFor } from "../lib/dom.mjs";
+
+export const slug = "viewer";
+export const name = "展开查看器";
+export const items = "点文件名打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / Esc / 遮罩 / 关闭按钮 / 双击外框";
+
+const HELPERS = `(() => {
+  window.__hf = {
+    pick: (sel) => [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0) || null,
+    modal: () => {
+      const m = window.__hf.pick('.html-frame-modal');
+      if (!m) return null;
+      const r = m.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    },
+    lightToolbar: () => {
+      const bar = window.__hf.pick('.html-frame-toolbar');
+      if (!bar) return false;
+      bar.style.opacity = '1';
+      bar.style.pointerEvents = 'auto';
+      return true;
+    },
+  };
+  return true;
+})()`;
+
+export async function run(context) {
+	const page = context.page;
+	const results = [];
+	const check = (label, ok, detail) => {
+		results.push({ label, ok });
+		if (!ok) throw new Error(`${label}${detail ? `（${detail}）` : ""}`);
+	};
+
+	// createSession 结束时会最小化窗口，最小化后新开笔记拿不到布局。
+	await reveal(page);
+	await openNote(page, "notes/viewer.md", "preview");
+	await waitFor(() => page.ev(HELPERS), { timeout: 15000, label: "注入 helper" });
+	await waitFor(() => page.ev(`!!window.__hf.pick('.html-frame-card iframe')`), {
+		timeout: 20000,
+		label: "可见卡片出现",
+	});
+
+	const openViaFilename = () =>
+		page.ev(`(() => {
+      window.__hf.lightToolbar();
+      window.__hf.pick('.html-frame-filename').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      return true;
+    })()`);
+
+	// 1 + 2. 点文件名打开，尺寸不超过 92% x 88% 视口
+	await openViaFilename();
+	const opened = await waitFor(() => page.ev(`window.__hf.modal()`), {
+		timeout: 10000,
+		label: "查看器打开",
+	});
+	const viewport = await page.ev(`({ w: window.innerWidth, h: window.innerHeight })`);
+	check(
+		"尺寸不超过 92%x88% 视口上限",
+		opened.w <= Math.ceil(viewport.w * 0.92) + 2 && opened.h <= Math.ceil(viewport.h * 0.88) + 2,
+		`${opened.w}x${opened.h} / 视口 ${viewport.w}x${viewport.h}`,
+	);
+
+	// 3. 顶栏贴着浮层顶部：Modal 基类自建的 .modal-header / 空的 .modal-content
+	//    必须被收起，否则它们会分走剩余高度，把顶栏和 iframe 一起推下去，
+	//    表现为浮层上方一条与内容同宽的纯白带（真实 Vault 上出现过 363px）。
+	//    自带的 .modal-header-button 也要收起，它会和我们的 × 叠在同一个角。
+	const layout = await page.ev(`(() => {
+    const m = window.__hf.pick('.html-frame-modal');
+    if (!m) return null;
+    const box = m.getBoundingClientRect();
+    const header = m.querySelector('.html-frame-modal-header')?.getBoundingClientRect();
+    const frame = m.querySelector('.html-frame-modal-iframe')?.getBoundingClientRect();
+    const native = ['.modal-header', '.modal-content', '.modal-header-button'].map((sel) => m.querySelector(':scope > ' + sel));
+    return {
+      gap: header ? Math.round(header.top - box.top) : -1,
+      frameTop: frame ? Math.round(frame.top - box.top) : -1,
+      frameH: frame ? Math.round(frame.height) : 0,
+      nativeShown: native.filter((el) => el && getComputedStyle(el).display !== 'none').length,
+    };
+  })()`);
+	check(
+		"顶栏贴着浮层顶部（无原生空容器撑高）",
+		layout?.gap >= 0 && layout.gap <= 2,
+		JSON.stringify(layout),
+	);
+	check(
+		"原生 .modal-header/.modal-content/.modal-header-button 均已收起",
+		layout?.nativeShown === 0,
+		JSON.stringify(layout),
+	);
+	check(
+		"iframe 占满剩余高度",
+		layout?.frameH >= opened.h - 60,
+		`iframe ${layout?.frameH} / 浮层 ${opened.h}`,
+	);
+
+	// 4. 内容真的渲染了、sandbox 仍是同源三值
+	const frameInfo = await page.ev(`(() => {
+    const f = window.__hf.pick('.html-frame-modal iframe');
+    if (!f) return null;
+    return {
+      h1: f.contentDocument?.querySelector('h1')?.textContent ?? null,
+      sandbox: f.getAttribute('sandbox'),
+      docH: f.contentDocument?.documentElement?.scrollHeight ?? 0,
+    };
+  })()`);
+	check("查看器内 iframe 渲染了内容", frameInfo?.h1 === "Viewer Target", JSON.stringify(frameInfo));
+	check(
+		"查看器内 sandbox 含 allow-same-origin",
+		String(frameInfo?.sandbox).includes("allow-same-origin"),
+		String(frameInfo?.sandbox),
+	);
+
+	// 5. 拖右边收窄：pointermove 绑在 handle 上，必须派发给 handle 本身
+	const drag = await page.ev(`(() => {
+    const h = window.__hf.pick('.html-frame-modal-handle-e');
+    if (!h) return { started: false };
+    const r = h.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+    h.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x - 150, clientY: y, pointerId: 1, isPrimary: true }));
+    h.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x - 150, clientY: y, pointerId: 1, isPrimary: true }));
+    return { started: true };
+  })()`);
+	await new Promise((resolve) => setTimeout(resolve, 250));
+	const afterDrag = await page.ev(`window.__hf.modal()`);
+	check("拖右边能改大小", drag.started && afterDrag.w < opened.w, `${opened.w} → ${afterDrag?.w}`);
+	check("不越过最小宽度 480", afterDrag.w >= 480, String(afterDrag.w));
+
+	// 6. Esc 关闭
+	await page.send("Input.dispatchKeyEvent", {
+		type: "keyDown",
+		key: "Escape",
+		code: "Escape",
+		windowsVirtualKeyCode: 27,
+	});
+	await page.send("Input.dispatchKeyEvent", {
+		type: "keyUp",
+		key: "Escape",
+		code: "Escape",
+		windowsVirtualKeyCode: 27,
+	});
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	check("Esc 能关闭查看器", !(await page.ev(`!!window.__hf.modal()`)));
+
+	// 7. 点遮罩关闭（真实遮罩是 container 内的 .modal-bg 兄弟节点）
+	await openViaFilename();
+	await waitFor(() => page.ev(`!!window.__hf.modal()`), { timeout: 10000, label: "再次打开" });
+	await page.ev(`(() => {
+    const c = window.__hf.pick('.html-frame-modal-container');
+    const bg = window.__hf.pick('.html-frame-modal-container .modal-bg') ?? c;
+    bg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 3, clientY: 3, pointerId: 2, isPrimary: true }));
+    bg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 3, clientY: 3 }));
+    return true;
+  })()`);
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	check("点遮罩能关闭", !(await page.ev(`!!window.__hf.modal()`)));
+
+	// 8. 关闭按钮
+	await openViaFilename();
+	await waitFor(() => page.ev(`!!window.__hf.modal()`), { timeout: 10000, label: "第三次打开" });
+	await page.ev(`(() => { window.__hf.pick('.html-frame-modal-close').click(); return true; })()`);
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	check("关闭按钮能关闭", !(await page.ev(`!!window.__hf.modal()`)));
+
+	// 9. 双击卡片外框
+	await page.ev(`(() => {
+    window.__hf.lightToolbar();
+    window.__hf.pick('.html-frame-card').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 20, clientY: 20 }));
+    return true;
+  })()`);
+	const dblOpened = await waitFor(() => page.ev(`window.__hf.modal()`), {
+		timeout: 8000,
+		label: "双击展开",
+	});
+	check("双击卡片外框能打开", !!dblOpened, `${dblOpened.w}x${dblOpened.h}`);
+}

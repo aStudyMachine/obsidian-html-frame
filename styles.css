@@ -1,0 +1,361 @@
+/* ==========================================================================
+   HTML Frame — 卡片外观
+   命名空间统一用 .html-frame-*，不覆盖任何 Obsidian 变量（ADR-0005）。
+   需要主题色的地方只读不写：留空即继承。
+   ========================================================================== */
+
+.html-frame-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	margin: 0.5em 0;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 6px);
+	background: var(--background-primary);
+	overflow: hidden;
+	/* 双击展开需要外层留出可命中的边距，否则手势落在 iframe 上永远收不到 */
+	padding: 0;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* --------------------------------------------------------------------------
+   工具条：默认透明，鼠标移入淡入
+   -------------------------------------------------------------------------- */
+
+.html-frame-toolbar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 32px;
+	padding: 0 8px;
+	background: linear-gradient(to bottom, var(--background-primary) 60%, transparent);
+	opacity: 0;
+	transition: opacity 150ms ease;
+	pointer-events: none;
+}
+
+.html-frame-card:hover .html-frame-toolbar {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* 触屏没有 hover，常显 */
+@media (hover: none) {
+	.html-frame-toolbar {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+.html-frame-filename {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: var(--font-ui-smaller, 12px);
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.html-frame-filename:hover {
+	color: var(--text-normal);
+	text-decoration: underline;
+}
+
+.html-frame-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+}
+
+.html-frame-actions button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-s, 4px);
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: none;
+}
+
+.html-frame-actions button:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+/* --------------------------------------------------------------------------
+   内容区与 iframe
+   -------------------------------------------------------------------------- */
+
+.html-frame-content {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+}
+
+.html-frame-iframe {
+	display: block;
+	width: 100%;
+	border: 0;
+	background: var(--background-primary);
+}
+
+.html-frame-loading {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	min-height: 60px;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller, 12px);
+}
+
+/* --------------------------------------------------------------------------
+   降级卡片（文件不存在 / 读取失败 / 超限）
+   -------------------------------------------------------------------------- */
+
+.html-frame-degraded {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-items: flex-start;
+	padding: 12px 14px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small, 13px);
+}
+
+.html-frame-degraded-path {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller, 12px);
+	word-break: break-all;
+	color: var(--text-faint);
+}
+
+.html-frame-degraded-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.html-frame-degraded-actions button {
+	font-size: var(--font-ui-smaller, 12px);
+	padding: 3px 10px;
+	height: auto;
+}
+
+/* --------------------------------------------------------------------------
+   实时预览的 widget 根节点
+   `.internal-embed` 是 CodeMirror widget 的根 DOM，不能替换（见 ADR-0007）。
+   官方渲染器之后还会异步往里追加节点，所以按住它们必须靠父级类上的规则，
+   一次性给现有子节点加类盖不住后来的。
+   -------------------------------------------------------------------------- */
+
+.html-frame-host {
+	display: block;
+	width: 100%;
+}
+
+.html-frame-guarded > *:not(.html-frame-host):not(style):not(script) {
+	display: none !important;
+}
+
+/* 加在其它子节点上的类，双保险（万一有节点被移到别处） */
+.html-frame-native-hidden {
+	display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   打印：iframe 不参与打印，用文字替代（ADR-0009）
+   -------------------------------------------------------------------------- */
+
+.html-frame-print-note {
+	display: none;
+}
+
+@media print {
+	.html-frame-card {
+		border: 1px dashed var(--background-modifier-border);
+	}
+
+	.html-frame-content,
+	.html-frame-toolbar {
+		display: none !important;
+	}
+
+	.html-frame-print-note {
+		display: block;
+		padding: 8px 12px;
+		color: var(--text-muted);
+		font-size: 11px;
+	}
+}
+
+/* ==========================================================================
+   展开查看器（src/view/viewer.ts）
+   ========================================================================== */
+
+.html-frame-modal-container {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.html-frame-modal {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	max-width: none;
+	max-height: none;
+	padding: 0;
+	border-radius: var(--radius-l, 8px);
+	overflow: hidden;
+	background: var(--background-primary);
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* Modal 基类会在 modalEl 里自建 .modal-header(高 0，带 margin-bottom)、空的
+   .modal-content(flex:1 1 auto) 和 .modal-header-button(右上角自带的关闭按钮)。
+   本视图不使用 contentEl，这些节点必须收起来：前两层会跟 .html-frame-modal-body
+   一起分剩余空间，把顶栏和 iframe 顶下去（浮层上方一条与内容同宽的纯白带）；
+   自带的关闭按钮则会和我们自己的 × 叠在同一个角落。 */
+.html-frame-modal > .modal-header,
+.html-frame-modal > .modal-content,
+.html-frame-modal > .modal-header-button {
+	display: none;
+}
+
+.html-frame-modal-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 0 0 auto;
+	height: 38px;
+	padding: 0 6px 0 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.html-frame-modal-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.html-frame-modal-close {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-s, 4px);
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: none;
+}
+
+.html-frame-modal-close:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.html-frame-modal-body {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.html-frame-modal-iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+/* 八方向拖拽手柄 */
+.html-frame-modal-handle {
+	position: absolute;
+	z-index: 3;
+}
+
+.html-frame-modal-handle-n,
+.html-frame-modal-handle-s {
+	left: 8px;
+	right: 8px;
+	height: 6px;
+	cursor: ns-resize;
+}
+
+.html-frame-modal-handle-n {
+	top: -3px;
+}
+
+.html-frame-modal-handle-s {
+	bottom: -3px;
+}
+
+.html-frame-modal-handle-e,
+.html-frame-modal-handle-w {
+	top: 8px;
+	bottom: 8px;
+	width: 6px;
+	cursor: ew-resize;
+}
+
+.html-frame-modal-handle-e {
+	right: -3px;
+}
+
+.html-frame-modal-handle-w {
+	left: -3px;
+}
+
+.html-frame-modal-handle-ne,
+.html-frame-modal-handle-nw,
+.html-frame-modal-handle-se,
+.html-frame-modal-handle-sw {
+	width: 14px;
+	height: 14px;
+}
+
+.html-frame-modal-handle-ne {
+	top: -3px;
+	right: -3px;
+	cursor: nesw-resize;
+}
+
+.html-frame-modal-handle-nw {
+	top: -3px;
+	left: -3px;
+	cursor: nwse-resize;
+}
+
+.html-frame-modal-handle-se {
+	bottom: -3px;
+	right: -3px;
+	cursor: nwse-resize;
+}
+
+.html-frame-modal-handle-sw {
+	bottom: -3px;
+	left: -3px;
+	cursor: nesw-resize;
+}

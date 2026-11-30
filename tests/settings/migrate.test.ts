@@ -1,0 +1,107 @@
+/**
+ * 设置迁移与设置页渲染。
+ *
+ * migrateSettings 是「插件更新后不丢设置」的唯一保障（故事 56）：
+ * 每个字段单独校验，坏字段退默认，不整份丢弃。
+ */
+import { describe, expect, it } from "vitest";
+import {
+	DEFAULT_SETTINGS,
+	migrateSettings,
+	type HtmlFrameSettings,
+} from "../../src/settings";
+
+describe("migrateSettings：逐字段校验", () => {
+	it("空输入 → 全部默认值", () => {
+		for (const input of [null, undefined, {}, "", 0, [], "not an object"]) {
+			expect(migrateSettings(input)).toEqual(DEFAULT_SETTINGS);
+		}
+	});
+
+	it("完整合法输入被原样保留", () => {
+		const full: HtmlFrameSettings = {
+			maxHeight: "50vh",
+			defaultWidth: "80%",
+			minHeight: "60px",
+			allowScripts: true,
+			lazyMount: false,
+			language: "en",
+			debug: true,
+			appearance: { border: "1px solid red", radius: "4px", padding: "2px", background: "#fff" },
+			maxFileSize: 2048,
+		};
+		expect(migrateSettings(full)).toEqual(full);
+	});
+
+	it("坏字段单独退默认，好字段保留", () => {
+		const result = migrateSettings({
+			maxHeight: "50vh", // 好
+			defaultWidth: 123, // 坏
+			minHeight: "", // 空串算坏
+			allowScripts: "yes", // 坏
+			lazyMount: false, // 好
+			language: "fr", // 坏
+			debug: 1, // 坏
+			maxFileSize: -1, // 坏
+		});
+
+		expect(result.maxHeight).toBe("50vh");
+		expect(result.lazyMount).toBe(false);
+		expect(result.defaultWidth).toBe(DEFAULT_SETTINGS.defaultWidth);
+		expect(result.minHeight).toBe(DEFAULT_SETTINGS.minHeight);
+		expect(result.allowScripts).toBe(DEFAULT_SETTINGS.allowScripts);
+		expect(result.language).toBe(DEFAULT_SETTINGS.language);
+		expect(result.debug).toBe(DEFAULT_SETTINGS.debug);
+		expect(result.maxFileSize).toBe(DEFAULT_SETTINGS.maxFileSize);
+	});
+
+	it("字符串字段两端空白被剪掉", () => {
+		const result = migrateSettings({ maxHeight: "  50vh  ", minHeight: " 60px " });
+		expect(result.maxHeight).toBe("50vh");
+		expect(result.minHeight).toBe("60px");
+	});
+
+	it("appearance 缺失或字段类型不对时退成空串（空串 = 继承主题）", () => {
+		expect(migrateSettings({}).appearance).toEqual({ border: "", radius: "", padding: "", background: "" });
+		expect(migrateSettings({ appearance: "nope" }).appearance).toEqual({
+			border: "",
+			radius: "",
+			padding: "",
+			background: "",
+		});
+		expect(
+			migrateSettings({ appearance: { border: 1, radius: " 8px ", padding: null, background: "red" } })
+				.appearance,
+		).toEqual({ border: "", radius: "8px", padding: "", background: "red" });
+	});
+
+	it("maxFileSize 取整，负数与 NaN 退默认", () => {
+		expect(migrateSettings({ maxFileSize: 1024.9 }).maxFileSize).toBe(1024);
+		expect(migrateSettings({ maxFileSize: Number.NaN }).maxFileSize).toBe(0);
+		expect(migrateSettings({ maxFileSize: Number.POSITIVE_INFINITY }).maxFileSize).toBe(0);
+	});
+
+	it("language 只认 auto/zh/en", () => {
+		expect(migrateSettings({ language: "auto" }).language).toBe("auto");
+		expect(migrateSettings({ language: "zh" }).language).toBe("zh");
+		expect(migrateSettings({ language: "en" }).language).toBe("en");
+		expect(migrateSettings({ language: "ja" }).language).toBe("auto");
+	});
+
+	it("旧版本没有的字段自动补齐（向后兼容）", () => {
+		// 假设 0.0.x 时代只有 maxHeight
+		const legacy = { maxHeight: "40vh" };
+		const result = migrateSettings(legacy);
+		expect(result.maxHeight).toBe("40vh");
+		expect(result.allowScripts).toBe(DEFAULT_SETTINGS.allowScripts);
+		expect(result.appearance).toEqual(DEFAULT_SETTINGS.appearance);
+		expect(result.maxFileSize).toBe(DEFAULT_SETTINGS.maxFileSize);
+	});
+
+	it("迁移不修改传入对象", () => {
+		const input = { maxHeight: "50vh", appearance: { border: "1px" } };
+		const snapshot = JSON.parse(JSON.stringify(input));
+		migrateSettings(input);
+		expect(input).toEqual(snapshot);
+	});
+});
