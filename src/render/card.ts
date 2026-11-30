@@ -50,12 +50,13 @@ export class HtmlFrameCard {
 	private readonly fileNameEl: HTMLElement;
 
 	private frame: HTMLIFrameElement | null = null;
+	private frameAllowsScripts = false;
+	private pendingFrame: HTMLIFrameElement | null = null;
+	private loadId = 0;
 	private resizeObserver: ResizeObserver | null = null;
 	private lazyObserver: IntersectionObserver | null = null;
 	private mounted = false;
 	private destroyed = false;
-	private applyingHeight = false;
-	private lastAppliedHeight = 0;
 	private builtDocument = "";
 	/**
 	 * 最近一次解析到的库内全路径。
@@ -152,20 +153,30 @@ export class HtmlFrameCard {
 	/** 重新读文件并渲染。用于刷新按钮、文件变更、设置变更。 */
 	async refresh(): Promise<void> {
 		if (this.destroyed) return;
-		this.teardownFrame();
-		this.clearContent();
+		this.mounted = true;
+		this.lazyObserver?.disconnect();
+		this.lazyObserver = null;
+		const loadId = ++this.loadId;
+		this.discardPendingFrame();
+		// 收紧脚本权限时立即停止旧文档，不能等新文档加载。
+		if (!this.deps.settings.allowScripts && this.frameAllowsScripts) {
+			this.teardownFrame();
+		}
 		// 设置可能变了：宽度、高度上限、最小高度、外观都要按当前值重算
 		this.applySizing();
 		this.applyAppearance();
-		this.contentEl.createDiv({ cls: "html-frame-loading", text: "…" });
-		this.setState("loading");
-		await this.load();
+		if (!this.frame) {
+			this.clearContent();
+			this.contentEl.createDiv({ cls: "html-frame-loading", text: "…" });
+			this.setState("loading");
+		}
+		await this.load(loadId);
 	}
 
 	private async mount(): Promise<void> {
 		if (this.mounted || this.destroyed) return;
 		this.mounted = true;
-		await this.load();
+		await this.load(++this.loadId);
 	}
 
 	private resolve(): { file: TFile; resourcePath: string } | null {
@@ -178,7 +189,7 @@ export class HtmlFrameCard {
 		return readHtmlFile(this.deps.app, file);
 	}
 
-	private async load(): Promise<void> {
+	private async load(loadId: number): Promise<void> {
 		const resolved = this.resolve();
 		if (!resolved) {
 			// 解析不到时保留上一次的解析结果：文件被删后重建同路径文件，仍能对上。
@@ -193,18 +204,18 @@ export class HtmlFrameCard {
 		try {
 			result = await this.read(file);
 		} catch (error) {
+			if (this.destroyed || loadId !== this.loadId) return;
 			this.deps.debug(`读取失败 ${this.deps.path}: ${String(error)}`);
 			this.showDegraded(t("degraded.readFailed", { path: this.deps.path }));
 			return;
 		}
 
+		if (this.destroyed || loadId !== this.loadId) return;
 		const limit = this.deps.settings.maxFileSize;
 		if (limit > 0 && result.size > limit) {
 			this.showDegraded(t("degraded.tooLarge", { path: this.deps.path, size: `${Math.round(limit / 1024)} KB` }));
 			return;
 		}
-
-		if (this.destroyed) return;
 
 		this.deps.debug(`读取 ${this.deps.path}（${result.encoding}，${result.size} 字节）`);
 
@@ -217,37 +228,56 @@ export class HtmlFrameCard {
 				onError: (message) => this.deps.debug(message),
 			});
 		} catch (error) {
+			if (this.destroyed || loadId !== this.loadId) return;
 			this.deps.debug(`构建文档失败 ${this.deps.path}: ${String(error)}`);
 			this.showDegraded(t("degraded.readFailed", { path: this.deps.path }));
 			return;
 		}
 
-		if (this.destroyed) return;
-		this.builtDocument = doc;
+		if (this.destroyed || loadId !== this.loadId) return;
 		this.renderFrame(doc);
 	}
 
 	private renderFrame(doc: string): void {
-		this.clearContent();
-
-		const frame = document.createElement("iframe");
+		const frame = this.el.ownerDocument.createElement("iframe");
+		const allowScripts = this.deps.settings.allowScripts;
 		// ADR-0011：必须 createElement + setAttribute，走 innerHTML 会被 DOMPurify 摘掉 allow-same-origin
-		frame.setAttribute("sandbox", buildSandboxAttribute({ allowScripts: this.deps.settings.allowScripts }));
+		frame.setAttribute("sandbox", buildSandboxAttribute({ allowScripts }));
 		frame.setAttribute("title", this.deps.path);
 		frame.className = "html-frame-iframe";
 		frame.style.height = `${this.initialHeightPx()}px`;
-		frame.addEventListener("load", () => this.onFrameLoad(frame), { once: true });
 		frame.setAttribute("srcdoc", doc);
 
+		frame.addEventListener("load", () => {
+			if (this.destroyed || (this.pendingFrame !== frame && this.frame !== frame)) return;
+			this.measure(frame);
+			if (this.pendingFrame === frame) {
+				this.teardownFrame();
+				this.pendingFrame = null;
+				this.frame = frame;
+				this.frameAllowsScripts = allowScripts;
+				this.builtDocument = doc;
+				frame.classList.remove("html-frame-iframe-pending");
+				frame.inert = false;
+			}
+			this.observeResize(frame);
+		}, { once: true });
+
+		if (this.frame) {
+			// 旧 iframe 继续占据正常布局，新 iframe 在相同宽度下加载和测高。
+			frame.classList.add("html-frame-iframe-pending");
+			frame.inert = true;
+			this.pendingFrame = frame;
+			this.contentEl.appendChild(frame);
+			return;
+		}
+
+		this.clearContent();
 		this.frame = frame;
+		this.frameAllowsScripts = allowScripts;
+		this.builtDocument = doc;
 		this.contentEl.appendChild(frame);
 		this.setState("ready");
-	}
-
-	private onFrameLoad(frame: HTMLIFrameElement): void {
-		if (this.destroyed || this.frame !== frame) return;
-		this.measure(frame);
-		this.observeResize(frame);
 	}
 
 	/** 首次占位高度：有显式 token 用它，否则用最小高度。 */
@@ -291,13 +321,8 @@ export class HtmlFrameCard {
 	}
 
 	private applyHeight(frame: HTMLIFrameElement, px: number): void {
-		if (this.applyingHeight) return;
-		const rounded = Math.round(px);
-		if (Math.abs(rounded - this.lastAppliedHeight) < 1) return;
-		this.applyingHeight = true;
-		this.lastAppliedHeight = rounded;
-		frame.style.height = `${rounded}px`;
-		this.applyingHeight = false;
+		const height = `${Math.round(px)}px`;
+		if (frame.style.height !== height) frame.style.height = height;
 	}
 
 	/**
@@ -554,14 +579,26 @@ style.background = appearance.background;
 		this.contentEl.empty();
 	}
 
+	private removeFrame(frame: HTMLIFrameElement): void {
+		// 先置空 srcdoc 再移除，避免定时器/媒体继续跑（ADR-0010）
+		frame.setAttribute("srcdoc", "");
+		frame.remove();
+	}
+
+	private discardPendingFrame(): void {
+		if (!this.pendingFrame) return;
+		const frame = this.pendingFrame;
+		this.pendingFrame = null;
+		this.removeFrame(frame);
+	}
+
 	private teardownFrame(): void {
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
-		this.lastAppliedHeight = 0;
+		this.frameAllowsScripts = false;
+		this.builtDocument = "";
 		if (this.frame) {
-			// 先置空 srcdoc 再移除，避免定时器/媒体继续跑（ADR-0010）
-			this.frame.setAttribute("srcdoc", "");
-			this.frame.remove();
+			this.removeFrame(this.frame);
 			this.frame = null;
 		}
 	}
@@ -570,6 +607,7 @@ style.background = appearance.background;
 		this.destroyed = true;
 		this.lazyObserver?.disconnect();
 		this.lazyObserver = null;
+		this.discardPendingFrame();
 		this.teardownFrame();
 		this.el.remove();
 	}

@@ -12,35 +12,83 @@ import { waitFor } from "../lib/dom.mjs";
 
 export const slug = "events";
 export const name = "文件变更联动";
-export const items = "改文件自动刷新 / 删除降级 / 恢复回正常";
+export const items = "手动与自动刷新期间保持内容和高度 / 删除降级 / 恢复回正常";
 
 const VISIBLE = `[...window.app.workspace.activeLeaf.view.containerEl.querySelectorAll('%s')].filter((el) => el.getClientRects().length > 0)`;
+const CARD = VISIBLE.replace("%s", ".html-frame-card");
+
+/** 暂停 HTML 读取，跨两次动画帧检查旧内容和卡片高度。 */
+async function checkRefresh(page, trigger, label) {
+	const before = await page.ev(`(async () => {
+    const card = ${CARD}[0];
+    const frame = card.querySelector('iframe');
+    const vault = window.app.vault;
+    const readBinary = vault.readBinary;
+    const gate = window.__htmlFrameRefresh = { frame, reads: 0, release: null };
+    const paused = new Promise((resolve) => { gate.release = resolve; });
+    vault.readBinary = async function (file) {
+      if (file.path === 'assets/plain.html') {
+        gate.reads++;
+        await paused;
+      }
+      return readBinary.call(this, file);
+    };
+    gate.restore = () => { vault.readBinary = readBinary; gate.release(); };
+    const height = card.getBoundingClientRect().height;
+    const heading = frame.contentDocument.querySelector('h1').textContent;
+    await (${trigger})(card, vault);
+    return { height, heading };
+  })()`);
+	try {
+		await waitFor(() => page.ev("window.__htmlFrameRefresh.reads > 0"), {
+			label: `${label}开始读取文件`,
+		});
+		const during = await page.ev(`(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const card = ${CARD}[0];
+      const frame = window.__htmlFrameRefresh.frame;
+      return {
+        visible: card.contains(frame) && getComputedStyle(frame).visibility === 'visible',
+        height: card.getBoundingClientRect().height,
+        heading: frame.contentDocument?.querySelector('h1')?.textContent ?? null,
+        loading: !!card.querySelector('.html-frame-loading'),
+      };
+    })()`);
+		if (!during.visible || during.loading || during.height !== before.height || during.heading !== before.heading) {
+			throw new Error(`${label}时卡片发生收缩或清空：${JSON.stringify({ before, during })}`);
+		}
+	} finally {
+		await page.ev("window.__htmlFrameRefresh.restore()");
+	}
+	await waitFor(() => page.ev(`(() => {
+    const old = window.__htmlFrameRefresh.frame;
+    const frame = ${CARD}[0]?.querySelector('iframe');
+    return !old.isConnected && frame && getComputedStyle(frame).visibility === 'visible'
+      && frame.contentDocument?.querySelector('h1')?.textContent
+      && frame.getBoundingClientRect().height > 300;
+  })()`), { timeout: 20000, label: `${label}完成后切换到已测高的新内容` });
+	await page.ev("delete window.__htmlFrameRefresh");
+}
 
 export async function run(context) {
 	const page = context.page;
 	await reveal(page);
 	await openNote(page, "notes/plain.md", "preview");
+	await waitFor(() => page.ev(`(() => {
+    const frame = ${CARD}[0]?.querySelector('iframe');
+    return frame?.contentDocument?.querySelector('h1') && frame.getBoundingClientRect().height > 300;
+  })()`), { timeout: 20000, label: "卡片渲染完成" });
 
-	const frameHeight = () =>
-		page.ev(`(() => {
-      const frame = ${VISIBLE.replace("%s", ".html-frame-card iframe")}[0];
-      return frame ? Math.round(frame.getBoundingClientRect().height) : null;
-    })()`);
-
-	const ready = await waitFor(async () => {
-		const value = await frameHeight();
-		return value && value > 300 ? value : null;
-	}, { timeout: 20000, label: "卡片渲染完成" });
+	await checkRefresh(page, (card) => card.querySelector(".html-frame-actions button").click(), "手动刷新");
 
 	// 1. 改文件内容 → 卡片自动刷新（debounce 300ms）
 	// 不能断言「变高」：卡片高度受 70vh 上限夹取（1024x800 视口下只有 560px），
 	// 内容从 529px 涨到 1429px 时卡片只会到 560px，差值小于阈值。改为断言新内容进去了。
-	await page.ev(`(async () => {
-    const file = window.app.vault.getAbstractFileByPath('assets/plain.html');
-    const text = await window.app.vault.read(file);
-    await window.app.vault.modify(file, text.replace('</body>', '<h2 id="after-modify">已改</h2></body>'));
-    return true;
-  })()`);
+	await checkRefresh(page, async (_card, vault) => {
+		const file = vault.getAbstractFileByPath("assets/plain.html");
+		const text = await vault.read(file);
+		await vault.modify(file, text.replace("</body>", '<h2 id="after-modify">已改</h2></body>'));
+	}, "文件变更自动刷新");
 	await waitFor(() => page.ev(`(() => {
     const frame = ${VISIBLE.replace("%s", ".html-frame-card iframe")}[0];
     return !!frame?.contentDocument?.getElementById('after-modify');

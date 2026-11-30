@@ -113,6 +113,13 @@
 	background: var(--background-primary);
 }
 
+.html-frame-iframe-pending {
+	position: absolute;
+	top: 0;
+	left: 0;
+	visibility: hidden;
+}
+
 .html-frame-loading {
 	display: flex;
 	align-items: center;

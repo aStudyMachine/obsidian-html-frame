@@ -165,7 +165,7 @@
 
 **根因**：`showDegraded` 直接写 `contentEl.style.height = "auto"` / `maxHeight = "none"`，成功路径从来不重置。
 
-**对策**：`applySizing()` 末尾一律 `this.contentEl.style.height = ""` 并重设 `minHeight` / `maxHeight`；`refresh()` 里先 teardown 再走一遍 `applySizing()` + `applyAppearance()`。
+**对策**：`refresh()` 重新执行 `applySizing()` 和 `applyAppearance()`。`applySizing()` 清除降级留下的固定样式，重新设置 `minHeight` / `maxHeight`。正常卡片的刷新时序见 [ADR-0003](adr/0003-measured-height.md)。
 
 ### 2.2 `setPointerCapture` 可能先抛错，拖拽要把它放在状态赋值之后
 
@@ -208,6 +208,8 @@
 **根因**：覆盖 `HTMLIFrameElement.prototype.contentWindow` 返回 null，破坏了 jsdom 清理时的 `window.close()`。
 
 **对策**：只覆盖 `contentDocument`；`contentWindow` 留给 jsdom。
+
+jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load`。测试刷新切换时，屏蔽待替换 iframe 的这次自动事件，再手动触发 `load`。实际加载和布局由 [文件变更联动 E2E](../tests/e2e/cases/events.e2e.mjs) 验证。
 
 ### 3.2 一个 source view 里会存在隐藏的卡片副本
 
@@ -262,6 +264,8 @@
 **根因**：两层限制叠加 —— ① 笔记里若写了 `|height: …`，高度被定死，内容怎么变卡片都不变；② 就算用无 token 的自动测高，卡片高度也受 `maxHeight: 70vh` 夹取，1024×800 视口下顶到 560px 就停，内容从 529px 涨到 1429px 只差几十像素。
 
 **对策**：验「刷新发生」不要断高度，断内容 —— `frame.contentDocument.getElementById('after-modify')` 存在即可。验尺寸要选没有 token、内容也远低于上限的样例。
+
+验「刷新期间是否闪烁」时，暂停文件读取，跨浏览器动画帧比较旧内容的可见性及卡片高度，恢复读取后检查新内容。见 [文件变更联动 E2E](../tests/e2e/cases/events.e2e.mjs)。
 
 ### 3.9 手工验收脚本必须入库，否则等于没验
 

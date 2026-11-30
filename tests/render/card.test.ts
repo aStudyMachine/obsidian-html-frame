@@ -73,6 +73,21 @@ function installDomHelpers(): void {
 
 const HTML_TEXT = `<html><body><h1>Hello</h1></body></html>`;
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((done) => { resolve = done; });
+	return { promise, resolve };
+}
+
+/** jsdom 会自动触发空白 iframe 的 load；这些用例手动触发 srcdoc 的完成事件。 */
+function holdPendingFrameLoad(container: HTMLElement): void {
+	container.addEventListener("load", (event) => {
+		if (event.isTrusted && (event.target as Element).matches(".html-frame-iframe-pending")) {
+			event.stopImmediatePropagation();
+		}
+	}, true);
+}
+
 interface Harness {
 	card: HtmlFrameCard;
 	container: HTMLElement;
@@ -247,32 +262,87 @@ describe("renderEmbed：正常渲染", () => {
 		expect(onExpand.mock.calls[0]?.[0]).toBe(card);
 	});
 
-	it("点刷新按钮重新读取文件并重绘 iframe", async () => {
-		const readFile = vi.fn(async () => ({
-			text: HTML_TEXT,
-			encoding: "utf-8" as const,
-			size: HTML_TEXT.length,
-		}));
+	it("点刷新按钮后保留旧内容，直到新 iframe 加载并测高", async () => {
+		const initial = { text: HTML_TEXT, encoding: "utf-8", size: HTML_TEXT.length };
+		const readFile = vi.fn(async () => initial);
 		const { card, container } = makeCard({ readFile });
 		await flush(card);
+		holdPendingFrameLoad(container);
 		expect(readFile).toHaveBeenCalledTimes(1);
-		const first = container.querySelector("iframe");
+		const first = container.querySelector("iframe")!;
+		first.style.height = "400px";
 
-		// 换内容，顺带验证不是「只重设同一个 srcdoc」
-		readFile.mockImplementation(async () => ({
-			text: `<html><body><h1>Reloaded</h1></body></html>`,
-			encoding: "utf-8" as const,
-			size: 40,
-		}));
-		const refreshButton = [...container.querySelectorAll<HTMLElement>(".html-frame-actions button")][0];
-		expect(refreshButton?.getAttribute("aria-label")).toBe("刷新");
-		refreshButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-		await flush(card);
+		const next = deferred<typeof initial>();
+		readFile.mockReturnValueOnce(next.promise);
+		container.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')!.click();
 		expect(readFile).toHaveBeenCalledTimes(2);
-		const second = container.querySelector("iframe");
-		expect(second).not.toBe(first);
-		expect(second?.getAttribute("srcdoc")).toContain("Reloaded");
+		expect(first.isConnected).toBe(true);
+		expect(card.state).toBe("ready");
+		expect(container.querySelector(".html-frame-loading")).toBeNull();
+		next.resolve({ ...initial, text: "<h1>Reloaded</h1>" });
+
+		const second = await vi.waitFor(() => {
+			const pending = container.querySelector<HTMLIFrameElement>(".html-frame-iframe-pending");
+			expect(pending).not.toBeNull();
+			return pending!;
+		}, { interval: 0 });
+		expect(first.style.height).toBe("400px");
+		expect(card.documentHtml).toContain("Hello");
+		expect(second.inert).toBe(true);
+		const root = second.contentDocument!.documentElement;
+		Object.defineProperty(root, "scrollHeight", { value: 320 });
+		second.dispatchEvent(new Event("load"));
+
+		expect(first.isConnected).toBe(false);
+		expect(first.getAttribute("srcdoc")).toBe("");
+		expect(container.querySelectorAll("iframe")).toHaveLength(1);
+		expect(second.classList.contains("html-frame-iframe-pending")).toBe(false);
+		expect(second.style.height).toBe("320px");
+		expect(card.documentHtml).toContain("Reloaded");
+	});
+
+	it("更晚完成的过期读取和过期 iframe 的 load 都不能替换新内容", async () => {
+		const initial = { text: HTML_TEXT, encoding: "utf-8", size: HTML_TEXT.length };
+		const readFile = vi.fn(async () => initial);
+		const { card, container } = makeCard({ readFile });
+		await flush(card);
+		holdPendingFrameLoad(container);
+
+		const staleRead = deferred<typeof initial>();
+		readFile.mockReturnValueOnce(staleRead.promise);
+		const staleRefresh = card.refresh();
+		await card.refresh();
+		const staleFrame = container.querySelector<HTMLIFrameElement>(".html-frame-iframe-pending")!;
+
+		readFile.mockResolvedValueOnce({ ...initial, text: "<h1>Newest</h1>" });
+		await card.refresh();
+		expect(staleFrame.isConnected).toBe(false);
+		staleFrame.dispatchEvent(new Event("load"));
+		staleRead.resolve({ ...initial, text: "<h1>Stale</h1>" });
+		await staleRefresh;
+
+		const pending = container.querySelector<HTMLIFrameElement>(".html-frame-iframe-pending")!;
+		expect(pending.getAttribute("srcdoc")).toContain("Newest");
+		pending.dispatchEvent(new Event("load"));
+		expect(container.querySelectorAll("iframe")).toHaveLength(1);
+		expect(card.documentHtml).toContain("Newest");
+	});
+
+	it("关闭脚本时立即卸载已显示和待切换的 iframe", async () => {
+		const { card, container, deps } = makeCard({ settings: { allowScripts: true } });
+		await flush(card);
+		const first = container.querySelector("iframe")!;
+		await card.refresh();
+		const pending = container.querySelector<HTMLIFrameElement>(".html-frame-iframe-pending")!;
+
+		deps.settings.allowScripts = false;
+		const refresh = card.refresh();
+		expect(first.isConnected).toBe(false);
+		expect(pending.isConnected).toBe(false);
+		expect(container.querySelector("iframe")).toBeNull();
+		expect(card.documentHtml).toBe("");
+		await refresh;
+		expect(container.querySelector("iframe")?.getAttribute("sandbox")).not.toContain("allow-scripts");
 	});
 
 	it("点编辑源码用当前 leaf 打开该 html", async () => {
