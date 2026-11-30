@@ -1,6 +1,7 @@
 import { App, Menu, Notice, Platform, TFile, setIcon, setTooltip } from "obsidian";
 import type { HtmlFrameSettings } from "../settings";
 import { t } from "../i18n";
+import { applyCardAppearance } from "./appearance";
 import { buildFrameDocument, buildSandboxAttribute } from "./iframe";
 import { clampHeight, resolveLengthToPx } from "./measure";
 import type { SizeIntent } from "../parse/embed-ref";
@@ -397,14 +398,9 @@ this.contentEl.style.height = "";
 }
 
 /** 设置变更后重排：外观与尺寸都按当前设置重算。 */
-private applyAppearance(): void {
-const style = this.el.style;
-const appearance = this.deps.settings.appearance;
-style.border = appearance.border;
-style.borderRadius = appearance.radius;
-style.padding = appearance.padding;
-style.background = appearance.background;
-}
+	private applyAppearance(): void {
+		applyCardAppearance(this.el, this.deps.settings);
+	}
 
 	private bindGestures(): void {
 		this.applyAppearance();

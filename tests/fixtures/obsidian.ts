@@ -146,76 +146,103 @@ export const Platform = {
 
 export class PluginSettingTab {}
 
-/**
- * 设置项替身：真实 Obsidian 的 Setting 在页面里建一行控件，
- * 这里只保留控件对象，让测试能触发 onChange。
- */
-export class FakeControl {
-	value: unknown;
-	/** onChange 注册的回调；测试里直接调 `control.fire(newValue)` 模拟用户操作。 */
-	handler: ((value: unknown) => unknown) | null = null;
+/** 设置项替身只创建测试需要的原生控件及事件。 */
+export class Setting {
+	settingEl: HTMLElement;
+	controlEl: HTMLElement;
 
-	setPlaceholder(_text: string): this {
+	constructor(containerEl: HTMLElement) {
+		this.settingEl = containerEl.createDiv({ cls: "setting-item" });
+		this.controlEl = this.settingEl.createDiv({ cls: "setting-item-control" });
+	}
+
+	setName(_name: string): this {
 		return this;
 	}
-	setValue(value: unknown): this {
-		this.value = value;
+
+	setDesc(_desc: string): this {
 		return this;
 	}
-	setDisabled(_disabled: boolean): this {
+
+	addText(build: (control: { inputEl: HTMLInputElement; setValue(value: string): unknown }) => unknown): this {
+		const inputEl = this.controlEl.createEl("input");
+		const control = {
+			inputEl,
+			setValue(value: string) {
+				inputEl.value = value;
+				return control;
+			},
+		};
+		build(control);
 		return this;
 	}
-	addOption(_value: string, _label: string): this {
+
+	addToggle(build: (control: {
+		toggleEl: HTMLInputElement;
+		setValue(value: boolean): unknown;
+		onChange(handler: (value: boolean) => unknown): void;
+	}) => unknown): this {
+		const toggleEl = this.controlEl.createEl("input", { attr: { type: "checkbox" } });
+		const control = {
+			toggleEl,
+			setValue(value: boolean) {
+				toggleEl.checked = value;
+				return control;
+			},
+			onChange(handler: (value: boolean) => unknown) {
+				toggleEl.addEventListener("change", () => handler(toggleEl.checked));
+			},
+		};
+		build(control);
 		return this;
 	}
-	onChange(handler: (value: unknown) => unknown): this {
-		this.handler = handler;
+
+	addDropdown(build: (control: {
+		selectEl: HTMLSelectElement;
+		addOption(value: string, label: string): unknown;
+		setValue(value: string): unknown;
+		onChange(handler: (value: string) => unknown): void;
+	}) => unknown): this {
+		const selectEl = this.controlEl.createEl("select");
+		const control = {
+			selectEl,
+			addOption(value: string, label: string) {
+				selectEl.add(new Option(label, value));
+				return control;
+			},
+			setValue(value: string) {
+				selectEl.value = value;
+				return control;
+			},
+			onChange(handler: (value: string) => unknown) {
+				selectEl.addEventListener("change", () => handler(selectEl.value));
+			},
+		};
+		build(control);
 		return this;
 	}
-	/** 模拟用户改了值：先更新 value，再跑回调（真实控件也是这个顺序）。 */
-	async fire(value: unknown): Promise<void> {
-		this.value = value;
-		await this.handler?.(value);
+
+	addButton(build: (control: {
+		setButtonText(text: string): unknown;
+		onClick(handler: () => unknown): void;
+	}) => unknown): this {
+		const button = this.controlEl.createEl("button");
+		const control = {
+			setButtonText(text: string) {
+				button.textContent = text;
+				return control;
+			},
+			onClick(handler: () => unknown) {
+				button.addEventListener("click", () => handler());
+			},
+		};
+		build(control);
+		return this;
 	}
 }
 
-export class Setting {
-	containerEl: HTMLElement;
-	name = "";
-	desc = "";
-	control = new FakeControl();
-
-	constructor(containerEl: HTMLElement) {
-		this.containerEl = containerEl;
-		const el = document.createElement("div");
-		el.className = "setting-item";
-		containerEl.appendChild(el);
-	}
-
-	setName(name: string): this {
-		this.name = name;
-		return this;
-	}
-
-	setDesc(desc: string): this {
-		this.desc = desc;
-		return this;
-	}
-
-	addText(build: (control: FakeControl) => unknown): this {
-		build(this.control);
-		return this;
-	}
-
-	addToggle(build: (control: FakeControl) => unknown): this {
-		build(this.control);
-		return this;
-	}
-
-	addDropdown(build: (control: FakeControl) => unknown): this {
-		build(this.control);
-		return this;
-	}
+export function getLanguage(): string {
+	return "en";
 }
 
 export type App = Record<string, unknown>;

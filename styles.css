@@ -366,3 +366,85 @@
 	left: -3px;
 	cursor: nesw-resize;
 }
+
+/* 设置页沿用 Obsidian 控件和主题变量。 */
+.html-frame-settings {
+	container-type: inline-size;
+}
+
+.html-frame-settings [hidden] {
+	display: none !important;
+}
+
+.html-frame-settings .setting-item-info,
+.html-frame-settings .setting-item-control {
+	min-width: 0;
+}
+
+.html-frame-settings .setting-item-control {
+	flex-wrap: wrap;
+}
+
+.html-frame-settings .setting-item-control > :is(select, input, button) {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.html-frame-settings .setting-item-control > button {
+	height: auto;
+	min-height: var(--input-height);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* Obsidian 把隐藏的下拉框测宽副本留在控件内，移出滚动区域但保留其自然宽度。 */
+.html-frame-settings .setting-item-control > select.is-measuring {
+	position: fixed;
+	inset: 0 auto auto 0;
+}
+
+.html-frame-settings-section {
+	margin-top: 1.25rem;
+}
+
+.html-frame-settings-warning {
+	color: var(--text-warning);
+}
+
+.html-frame-settings-details > summary {
+	padding: 0.5em 0;
+	font-weight: var(--font-semibold, 600);
+	cursor: pointer;
+}
+
+.html-frame-settings-example {
+	margin: 0.75rem 0;
+	box-sizing: border-box;
+}
+
+.html-frame-settings-example-content {
+	margin: 10px;
+	padding: 10px 12px;
+	border-radius: var(--radius-s, 4px);
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	overflow-wrap: anywhere;
+}
+
+.html-frame-settings-example-content > p {
+	margin: 0.25em 0 0;
+	font-size: var(--font-ui-small, 13px);
+	color: var(--text-muted);
+}
+
+@container (max-width: 420px) {
+	.html-frame-settings .setting-item {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+	}
+
+	.html-frame-settings .setting-item-control {
+		justify-content: flex-start;
+	}
+}

@@ -9,8 +9,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "obsidian";
 import { installDomHelpers } from "../fixtures/dom";
-import { HtmlFrameSettingTab, DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
-import { t } from "../../src/i18n";
+import { applyLanguage, HtmlFrameSettingTab, DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
+import { setLanguage, t } from "../../src/i18n";
 
 const WARNING_SELECTOR = ".html-frame-settings-warning";
 
@@ -22,7 +22,11 @@ interface Harness {
 }
 
 function makeTab(overrides: Partial<HtmlFrameSettings> = {}): Harness {
-	const settings: HtmlFrameSettings = { ...DEFAULT_SETTINGS, ...overrides };
+	const settings: HtmlFrameSettings = {
+		...DEFAULT_SETTINGS,
+		...overrides,
+		appearance: { ...DEFAULT_SETTINGS.appearance, ...overrides.appearance },
+	};
 	const saveSettings = vi.fn(async () => undefined);
 	const plugin = {
 		settings,
@@ -54,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	setLanguage("zh");
 	document.body.innerHTML = "";
 	Platform.isDesktop = true;
 	Platform.isMobile = false;
@@ -75,24 +80,20 @@ describe("设置页：脚本开关的常驻警示（故事 37）", () => {
 		expect((warning?.textContent ?? "").length).toBeGreaterThan(10);
 	});
 
-	it("打开开关后立刻出现警示（无需重开设置页）", async () => {
-		const { tab, containerEl } = makeTab({ allowScripts: false });
+	it("打开开关后立刻出现警示（无需重开设置页）", () => {
+		const { containerEl, saveSettings } = makeTab({ allowScripts: false });
 		expect(containerEl.querySelector(WARNING_SELECTOR)).toBeNull();
-
-		// 设置页每个 onChange 都会 saveSettings + display()，所以只要改值再 display 就等同用户拨了开关
-		(tab as unknown as { plugin: { settings: HtmlFrameSettings } }).plugin.settings.allowScripts = true;
-		tab.display();
-
+		containerEl.querySelector<HTMLInputElement>(`input[aria-label="${t("settings.allowScripts.name")}"]`)!.click();
 		expect(containerEl.querySelector(WARNING_SELECTOR)).not.toBeNull();
+		expect(saveSettings).toHaveBeenCalledOnce();
 	});
 
 	it("关掉开关后警示消失", () => {
-		const { tab, containerEl } = makeTab({ allowScripts: true });
+		const { containerEl, settings } = makeTab({ allowScripts: true });
 		expect(containerEl.querySelector(WARNING_SELECTOR)).not.toBeNull();
 
-		(tab as unknown as { plugin: { settings: HtmlFrameSettings } }).plugin.settings.allowScripts = false;
-		tab.display();
-
+		containerEl.querySelector<HTMLInputElement>(`input[aria-label="${t("settings.allowScripts.name")}"]`)!.click();
+		expect(settings.allowScripts).toBe(false);
 		expect(containerEl.querySelector(WARNING_SELECTOR)).toBeNull();
 	});
 
@@ -103,6 +104,83 @@ describe("设置页：脚本开关的常驻警示（故事 37）", () => {
 		tab.display();
 		expect(containerEl.children.length).toBe(firstCount);
 		expect(containerEl.querySelectorAll(WARNING_SELECTOR).length).toBe(firstWarningCount);
+	});
+});
+
+describe("设置页：预设与已有自定义值", () => {
+	const select = (container: HTMLElement, key: string) =>
+		container.querySelector<HTMLSelectElement>(`select[aria-label="${t(key)}"]`)!;
+	const change = (control: HTMLSelectElement | HTMLInputElement, value: string) => {
+		control.value = value;
+		control.dispatchEvent(new Event("change"));
+	};
+
+	it("已有尺寸和 CSS 保持原值，选择预设才改写", () => {
+		const appearance = { border: "2px dashed red", radius: "11px", padding: "1em", background: "navy" };
+		const { containerEl, saveSettings, settings } = makeTab({ maxHeight: "610px", defaultWidth: "75%", appearance });
+		const height = select(containerEl, "settings.maxHeight.name");
+		const width = select(containerEl, "settings.defaultWidth.name");
+		expect(height.value).toBe("custom");
+		expect(width.value).toBe("custom");
+		expect(select(containerEl, "settings.appearance.name").value).toBe("custom");
+		expect(settings).toMatchObject({ maxHeight: "610px", defaultWidth: "75%", appearance });
+		expect(saveSettings).not.toHaveBeenCalled();
+
+		change(height, "45vh");
+		change(width, "80%");
+		expect(settings).toMatchObject({ maxHeight: "45vh", defaultWidth: "80%", appearance });
+		expect(saveSettings).toHaveBeenCalledTimes(2);
+	});
+
+	it("自定义外观即时预览，切换预设后可以恢复", () => {
+		const { tab, containerEl, settings } = makeTab();
+		const preview = containerEl.querySelector<HTMLElement>(".html-frame-settings-example")!;
+		const appearance = select(containerEl, "settings.appearance.name");
+		change(appearance, "custom");
+		change(select(containerEl, "settings.appearance.radius.name"), "16px");
+		const picker = containerEl.querySelector<HTMLInputElement>('input[type="color"]')!;
+		picker.value = "#990000";
+		picker.dispatchEvent(new Event("input"));
+		expect(preview.style.background).toBe("rgb(153, 0, 0)");
+		expect(settings.appearance.background).toBe("");
+		change(picker, "#990000");
+		expect(preview.style.borderRadius).toBe("16px");
+		expect(preview.style.background).toBe("rgb(153, 0, 0)");
+		change(appearance, "borderless");
+		expect(preview.style.borderRadius).toBe("");
+		expect(preview.style.background).toBe("");
+		expect(settings.appearanceMode).toBe("borderless");
+		expect(settings.appearance).toMatchObject({ radius: "16px", background: "#990000" });
+
+		tab.display();
+		const reopened = select(containerEl, "settings.appearance.name");
+		expect(reopened.value).toBe("borderless");
+		change(reopened, "custom");
+		const restoredPreview = containerEl.querySelector<HTMLElement>(".html-frame-settings-example")!;
+		expect(restoredPreview.style.borderRadius).toBe("16px");
+		expect(restoredPreview.style.background).toBe("rgb(153, 0, 0)");
+	});
+
+	it("进阶默认折叠，文件大小按 MB 编辑并保存为字节", () => {
+		const { containerEl, settings } = makeTab({ maxFileSize: 1_048_576 });
+		const advanced = containerEl.querySelector<HTMLDetailsElement>("details.html-frame-settings-section")!;
+		expect(advanced.open).toBe(false);
+		const limit = select(advanced, "settings.maxFileSize.name");
+		const input = advanced.querySelector<HTMLInputElement>('input[type="number"]')!;
+		expect(limit.value).toBe("limited");
+		expect(input.value).toBe("1.048576");
+		change(input, "2.5");
+		expect(settings.maxFileSize).toBe(2_500_000);
+		change(limit, "unlimited");
+		expect(settings.maxFileSize).toBe(0);
+		expect(input.closest<HTMLElement>(".setting-item")?.hidden).toBe(true);
+	});
+
+	it("自动语言读取 Obsidian 的语言，手动设置优先", () => {
+		expect(applyLanguage(DEFAULT_SETTINGS)).toBe("en");
+		expect(t("settings.language.auto")).toBe("Follow Obsidian");
+		expect(applyLanguage({ ...DEFAULT_SETTINGS, language: "zh" })).toBe("zh");
+		expect(t("settings.language.auto")).toBe("跟随 Obsidian");
 	});
 });
 

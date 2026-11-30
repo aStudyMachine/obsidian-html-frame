@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { waitFor } from "../lib/dom.mjs";
+import { reveal } from "../lib/obsidian.mjs";
+
+export const slug = "settings";
+export const name = "插件设置";
+export const items = "预设保存 / 外观预览 / 脚本警示 / 窄窗和明暗主题";
+
+async function changeSelect(page, label, value) {
+	await page.ev(`(() => {
+		const select = document.querySelector('.html-frame-settings select[aria-label=${JSON.stringify(label)}]');
+		select.value = ${JSON.stringify(value)};
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+}
+
+async function checkLayout(page, width, theme) {
+	await page.send("Emulation.setDeviceMetricsOverride", {
+		width, height: 920, deviceScaleFactor: 1, mobile: false,
+	});
+	const metrics = await page.ev(`(async () => {
+		document.body.classList.remove('theme-dark', 'theme-light');
+		document.body.classList.add('theme-${theme}');
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const panel = document.querySelector('.html-frame-settings');
+		const bounds = panel.getBoundingClientRect();
+		const outside = [...panel.querySelectorAll('select, input, button')].filter((el) => {
+			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
+			const rect = el.getBoundingClientRect();
+			return rect.right > bounds.right + 1 || rect.left < bounds.left - 1;
+		});
+		return {
+			width: innerWidth,
+			pageScroll: document.documentElement.scrollWidth,
+			panelWidth: panel.clientWidth,
+			panelScroll: panel.scrollWidth,
+			outside: outside.map((el) => el.getAttribute('aria-label') || el.textContent),
+			rowDirection: getComputedStyle(panel.querySelector('.setting-item')).flexDirection,
+		};
+	})()`);
+	assert.equal(metrics.width, width);
+	assert.ok(metrics.pageScroll <= width, JSON.stringify(metrics));
+	assert.ok(metrics.panelWidth > 0 && metrics.panelScroll <= metrics.panelWidth + 1, JSON.stringify(metrics));
+	assert.deepEqual(metrics.outside, []);
+	assert.equal(metrics.rowDirection, metrics.panelWidth <= 420 ? "column" : "row");
+
+	const screenshotDir = process.env.HF_E2E_SETTINGS_SCREENSHOTS;
+	if (screenshotDir) {
+		const screenshot = await page.send("Page.captureScreenshot", { format: "png" });
+		await writeFile(path.join(screenshotDir, `settings-${width}-${theme}.png`), Buffer.from(screenshot.result.data, "base64"));
+	}
+}
+
+export async function run({ page }) {
+	await reveal(page);
+	await page.ev(`(() => {
+		window.__htmlFrameSettingsErrors = [];
+		window.addEventListener('error', (event) => window.__htmlFrameSettingsErrors.push(event.message));
+		window.addEventListener('unhandledrejection', (event) => window.__htmlFrameSettingsErrors.push(String(event.reason)));
+		const logError = console.error;
+		console.error = (...args) => {
+			window.__htmlFrameSettingsErrors.push(args.map(String).join(' '));
+			logError.apply(console, args);
+		};
+		const settings = window.app.setting;
+		// 在测试窗口打开设置，留在当前 CDP 目标内测量布局。
+		if (settings.shouldUsePopout) settings.shouldUsePopout = () => false;
+		settings.open();
+		settings.openTabById('html-frame');
+	})()`);
+	await waitFor(() => page.ev("!!document.querySelector('.html-frame-settings select')"), { label: "设置面板打开" });
+
+	const labels = await page.ev(`(() => {
+		const selects = [...document.querySelectorAll('.html-frame-settings select')];
+		return {
+			height: selects.find((select) => select.querySelector('option[value="45vh"]')).ariaLabel,
+			appearance: selects.find((select) => select.querySelector('option[value="borderless"]')).ariaLabel,
+		};
+	})()`);
+	const panel = ".html-frame-settings";
+	assert.equal(await page.ev(`document.querySelector('${panel} details').open`), false);
+	const plugin = "window.app.plugins.plugins['html-frame']";
+	await changeSelect(page, labels.height, "45vh");
+	await waitFor(() => page.ev(`(async () => (await ${plugin}.loadData())?.maxHeight === '45vh')()`), {
+		label: "高度预设写入设置文件",
+	});
+
+	await changeSelect(page, labels.appearance, "borderless");
+	assert.equal(await page.ev(`getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).borderTopStyle`), "none");
+	await changeSelect(page, labels.appearance, "custom");
+	const picker = `document.querySelector('${panel} input[type="color"]')`;
+	const previewColor = `getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).backgroundColor`;
+	assert.equal(await page.ev(`${picker}.getClientRects().length`), 1);
+	await page.ev(`${picker}.value = '#395778'; ${picker}.dispatchEvent(new Event('input'))`);
+	assert.equal(await page.ev(previewColor), "rgb(57, 87, 120)");
+	assert.equal(await page.ev(`${plugin}.settings.appearance.background`), "");
+	await page.ev(`${picker}.dispatchEvent(new Event('change'))`);
+	await waitFor(() => page.ev(`(async () => (await ${plugin}.loadData())?.appearance.background === '#395778')()`), {
+		label: "选定背景色写入设置文件",
+	});
+
+	const scripts = `document.querySelector('${panel} .html-frame-settings-section .checkbox-container')`;
+	await page.ev(`${scripts}.click()`);
+	assert.equal(await page.ev(`!!document.querySelector('${panel} .html-frame-settings-warning')`), true);
+	await page.ev(`${scripts}.click()`);
+	assert.equal(await page.ev(`!!document.querySelector('${panel} .html-frame-settings-warning')`), false);
+
+	await changeSelect(page, labels.appearance, "theme");
+	await checkLayout(page, 1280, "light");
+	await changeSelect(page, labels.appearance, "custom");
+	assert.equal(await page.ev(previewColor), "rgb(57, 87, 120)");
+	await page.ev(`document.querySelector('${panel} details.html-frame-settings-section').open = true`);
+	await checkLayout(page, 640, "dark");
+	await checkLayout(page, 420, "dark");
+	assert.deepEqual(await page.ev("window.__htmlFrameSettingsErrors"), []);
+}

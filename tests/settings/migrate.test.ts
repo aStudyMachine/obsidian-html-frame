@@ -75,6 +75,15 @@ describe("migrateSettings：逐字段校验", () => {
 		).toEqual({ border: "", radius: "8px", padding: "", background: "red" });
 	});
 
+	it("分别迁移外观模式和自定义 CSS", () => {
+		const appearance = { border: "2px solid red", radius: "1em", padding: "2px", background: "#fff" };
+		expect(migrateSettings({ appearance, appearanceMode: "theme" })).toMatchObject({
+			appearanceMode: "theme",
+			appearance,
+		});
+		expect(migrateSettings({ appearance, appearanceMode: "invalid" })).not.toHaveProperty("appearanceMode");
+	});
+
 	it("maxFileSize 取整，负数与 NaN 退默认", () => {
 		expect(migrateSettings({ maxFileSize: 1024.9 }).maxFileSize).toBe(1024);
 		expect(migrateSettings({ maxFileSize: Number.NaN }).maxFileSize).toBe(0);

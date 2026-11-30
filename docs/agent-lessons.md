@@ -249,6 +249,8 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：几何断言（iframe 的宽高、`scrollHeight`、父元素标签）当主证据。非要图就用 PNG 像素统计判断「是不是真实画面」：`色数 > 200 且暗像素 > 5%`。
 
+设置页可以在隔离实例中还原窗口，用 CDP 设置实际视口，先检查页面和设置面板各自的横向溢出，再用 `Page.captureScreenshot` 截图。在现有桌面版 Obsidian 里，设置可能默认另开窗口，测试将设置面板留在当前 CDP 目标内。窄窗里的隐藏下拉框测宽副本（`select.is-measuring`）也会撑大 `scrollWidth`，即使可见控件已经缩到可用宽度。见 [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)。
+
 ### 3.7 构建失败会静默留下旧的 `main.js`
 
 **现象**：改的代码明明写了，e2e 跑出来行为没变。

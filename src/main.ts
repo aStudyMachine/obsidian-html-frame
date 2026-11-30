@@ -23,7 +23,7 @@ export default class HtmlFramePlugin extends Plugin {
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
-		applyLanguage(this.app, this.settings);
+		applyLanguage(this.settings);
 
 		// 第一件事：扩展名占用探测。embed-html 已占用 html/htm 时直通注册会 throw 并让整个 onload 失败。
 		this.canEditSource = this.tryRegisterExtensions();
