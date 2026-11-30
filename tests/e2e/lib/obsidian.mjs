@@ -3,6 +3,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 
+import { PLUGIN_ARTIFACTS } from "../../../scripts/deploy-artifacts.mjs";
 import { connect, sleep } from "./cdp.mjs";
 import { clickElement, waitFor } from "./dom.mjs";
 
@@ -10,7 +11,6 @@ import { clickElement, waitFor } from "./dom.mjs";
 export const VAULT_ID = "htmlframeprobe001";
 
 export const PLUGIN_ID = "html-frame";
-export const PLUGIN_FILES = ["main.js", "styles.css", "manifest.json"];
 
 export function locateObsidian() {
 	const localAppData = process.env.LOCALAPPDATA;
@@ -33,7 +33,7 @@ export function prepareVault(workDir, sandboxDir, repoDir) {
 	// sandbox 里的产物未必等于当前源码构建，显式覆盖，避免测到上一版。
 	const pluginDir = path.join(vault, ".obsidian", "plugins", PLUGIN_ID);
 	fs.mkdirSync(pluginDir, { recursive: true });
-	for (const file of PLUGIN_FILES) {
+	for (const file of PLUGIN_ARTIFACTS) {
 		fs.copyFileSync(path.join(repoDir, file), path.join(pluginDir, file));
 	}
 	return vault;

@@ -1,11 +1,14 @@
 /**
  * 部署到 vault 的公共实现：备份 → 拷文件 → SHA-256 校验。
  *
- * 备份放到 .agents/deploy-backups/<时间戳>-<插件 id>/，出问题可以原地回滚。
+ * 每次备份在 .agents/deploy-backups/ 下创建独立目录，出问题可以原地回滚。
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+
+/** 完整安装需要的产物，部署和隔离验收使用同一份清单。 */
+export const PLUGIN_ARTIFACTS = ["main.js", "manifest.json", "styles.css"];
 
 function sha256(file) {
 	return createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -35,8 +38,8 @@ export function deployArtifacts(cwd, pluginDir, backupRoot, artifacts, keepExist
 	);
 	let backup = null;
 	if (existing.length > 0) {
-		backup = path.join(backupRoot, `${stamp()}-${path.basename(pluginDir)}`);
-		mkdirSync(backup, { recursive: true });
+		mkdirSync(backupRoot, { recursive: true });
+		backup = mkdtempSync(path.join(backupRoot, `${stamp()}-${path.basename(pluginDir)}-`));
 		for (const file of existing) {
 			copyFileSync(path.join(pluginDir, file), path.join(backup, file));
 		}

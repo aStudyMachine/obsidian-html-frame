@@ -139,4 +139,15 @@ npm run check          # guard + build + test
 npm run deploy -- <库名>   # 部署到本机某个库的 .obsidian/plugins/html-frame
 ```
 
+### 本地部署与重载
+
+部署脚本为每个目标库的旧产物创建独立备份目录，并用 SHA-256 核对新文件。已打开目标库时，重载插件后才会使用新文件。Obsidian CLI 已启用且库名唯一时，可以在终端重载并检查启用状态。
+
+```bash
+obsidian vault="<库名>" plugin:reload id=html-frame
+obsidian vault="<库名>" plugin id=html-frame
+```
+
+第一条应返回 `Reloaded: html-frame`，第二条用于确认 `enabled` 为 `true`。CLI 不可用或存在同名库时，打开目标库，在第三方插件设置中关闭再启用 HTML Frame。Windows 上的 `--restart` 会强制结束所有 Obsidian 窗口。
+
 设计记录在 `docs/adr/`，术语表在 `GLOSSARY.md`，跨会话复用的踩坑记录在 `docs/agent-lessons.md`。

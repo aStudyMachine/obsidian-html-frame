@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { PLUGIN_ARTIFACTS } from "../../scripts/deploy-artifacts.mjs";
 import { cleanupWorkDir, createSession, locateObsidian, prepareProfile, prepareVault } from "./lib/obsidian.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +39,7 @@ function preflight() {
 	const exe = locateObsidian();
 	if (!exe) problems.push("找不到 Obsidian.exe（可用环境变量 OBSIDIAN_EXE 指定路径）");
 	if (!fs.existsSync(sandbox)) problems.push(`样例库不存在：${sandbox}（先 npm run gen-vault）`);
-	for (const file of ["main.js", "styles.css", "manifest.json"]) {
+	for (const file of PLUGIN_ARTIFACTS) {
 		if (!fs.existsSync(path.join(repo, file))) problems.push(`缺少构建产物 ${file}（先 npm run build）`);
 	}
 

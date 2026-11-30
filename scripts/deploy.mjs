@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { deployArtifacts } from "./deploy-artifacts.mjs";
+import { deployArtifacts, PLUGIN_ARTIFACTS } from "./deploy-artifacts.mjs";
 import {
 	listVaultNames,
 	looksLikePath,
@@ -21,7 +21,6 @@ import {
 	vaultNameFromPath,
 } from "./resolve-vault.mjs";
 
-const ARTIFACTS = ["main.js", "manifest.json", "styles.css"];
 const PLUGIN_ID = "html-frame";
 const BACKUP_ROOT = path.resolve(".agents", "deploy-backups");
 
@@ -114,7 +113,7 @@ if (problems.length > 0) {
 }
 
 const cssOnly = flags.has("--css-only");
-const requiredArtifacts = cssOnly ? ["main.js", "manifest.json"] : [];
+const requiredArtifacts = cssOnly ? PLUGIN_ARTIFACTS.filter((file) => file !== "styles.css") : [];
 for (const target of targets) {
 	target.pluginDir = path.join(target.path, ".obsidian", "plugins", PLUGIN_ID);
 	if (
@@ -130,7 +129,7 @@ if (!cssOnly && !flags.has("--no-check")) {
 	npmRun("build");
 }
 
-const artifacts = cssOnly ? ["styles.css"] : ARTIFACTS;
+const artifacts = cssOnly ? ["styles.css"] : PLUGIN_ARTIFACTS;
 for (const file of artifacts) {
 	if (!existsSync(file)) die(`找不到产物 "${file}"，先跑 npm run build（或去掉 --no-check）。`);
 }
@@ -153,4 +152,7 @@ for (const target of targets) {
 }
 
 if (flags.has("--restart")) restartObsidian(targets[0]);
-else console.log("\n在 Obsidian 的第三方插件设置中关闭再启用 HTML Frame，或重启应用以加载更新。");
+else {
+	console.log('\n库已打开且库名唯一时，可用 Obsidian CLI 重载：obsidian vault="<库名>" plugin:reload id=html-frame');
+	console.log("也可在目标库的第三方插件设置中关闭再启用 HTML Frame。");
+}
