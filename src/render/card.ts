@@ -327,16 +327,10 @@ export class HtmlFrameCard {
 	}
 
 	/**
- * 测「自然高度」。
- *
- * 直接读 scrollHeight 不可靠：`height:100vh` / `min-height:100%` / `flex:1` 这类布局的
- * 内容高度反向依赖 iframe 自身高度，读到的是当前高度而不是内容想要的高度。
- *
- * 做法两步：
- *  1) 塌缩到 0 再读 —— 正常文档流的内容此时给出真实高度（embed-html 也是这么做的）。
- *  2) 结果为 0 说明内容依赖视口高度，改用参考高度 640 再读一次，让这类布局有个合理起点。
- * 读完全部还原，最终由 clampHeight 夹进 [minHeight, maxHeight]。
- */
+	 * 测量内容高度。先把 iframe 高度设为 0，避免读到上一次的可用高度。
+	 * 读数低于参考高度的八分之一时，按参考高度补测一次，兼顾依赖视口高度的布局。
+	 * 测完还原原高度，由调用方按设置的上下限夹取。
+	 */
 	private measureNaturalHeight(frame: HTMLIFrameElement): number {
 		const previous = frame.style.height;
 		const doc = frame.contentDocument;

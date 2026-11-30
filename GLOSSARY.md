@@ -32,7 +32,7 @@ _Avoid_: 参数、配置、属性
 _Avoid_: 容器、区块、iframe、组件
 
 **内容区（Frame）**：
-卡片内实际显示 HTML 文件的那块区域。它是隔离的：里面的样式、脚本、滚动都不外溢。
+卡片内实际显示 HTML 文件的那块区域。它有独立的样式和滚动范围。HTML 脚本默认关闭，授权范围见 [ADR-0006](docs/adr/0006-scripts-global-switch.md)。
 
 _Avoid_: 画布、视口、stage
 

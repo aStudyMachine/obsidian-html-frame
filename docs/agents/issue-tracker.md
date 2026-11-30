@@ -4,7 +4,7 @@
 
 ## Why
 
-This repo has no remote yet. `to-spec` / `to-tickets` / `triage` write here until a remote exists.
+The GitHub remote hosts the repository. The documented issue workflow uses local Markdown for `to-spec` / `to-tickets` / `triage`.
 
 ## Convention
 
@@ -12,7 +12,7 @@ This repo has no remote yet. `to-spec` / `to-tickets` / `triage` write here unti
 - The spec file: `.scratch/<feature-slug>/spec.md`
 - Tickets (if the `to-tickets` skill is used later): `.scratch/<feature-slug>/NNN-<slug>.md`
 - Each ticket file opens with a status line: `Status: pending | in-progress | done`
-- No labels are needed for local markdown. When a GitHub remote is added, move these to GitHub Issues and switch this file to the GitHub template.
+- Local Markdown issues need no labels. If the project adopts GitHub Issues, update the workflow and this document together.
 
 ## Triage labels
 

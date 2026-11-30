@@ -66,11 +66,11 @@
 
 ### 1.8 `contentDocument` 在 `allow-same-origin` 下可访问，但测高要小心容器高度
 
-**现象**：iframe 高度为 0 时读 `scrollHeight`，量到的是内容真实高度（280），不是 0。
+**现象**：临时压低 iframe 可以测出普通文档流的高度，`height: 100vh` 等依赖视口高度的布局却可能被一起压低。
 
-**根因**：`srcdoc` 文档在 iframe 里布局时，视口高度等于 iframe 高度；内容 `height:100vh` / `flex:1` 这类反向依赖容器高度的布局，会在容器塌缩后量出错误值。
+**根因**：`srcdoc` 文档的视口高度会随 iframe 一起变化。
 
-**对策**：测高前把 iframe 临时设成 0 高度再读 `documentElement.scrollHeight`，读完整回来。**已知未覆盖**：`height:100vh` 的页面在 0 高容器里测出的值偏小。
+**对策**：按 [ADR-0003](adr/0003-measured-height.md) 的零高度测量和参考高度补测规则处理，测完始终恢复原高度。测试样例用 `notes/viewport.md`。
 
 ### 1.9 `alt` 里的尺寸 token 在实时预览会被搬走
 
@@ -199,6 +199,14 @@
 
 **对策**：卡片记下 `resolvedPath`（`load()` 里存 `file.path`），`matches(path)` 三种语义都认：全路径相等、原始引用串相等、引用是裸名时按 basename 忽略大小写比。
 
+### 2.6 跟随 Obsidian 语言用 `getLanguage()`
+
+**现象**：设置页的「跟随 Obsidian」在宿主切成英文后仍可能显示中文。
+
+**根因**：实测桌面版的 `app.locale` 为 `undefined`，插件在缺少语言值时回退到了中文。
+
+**对策**：通过 Obsidian 公开 API `getLanguage()` 取值。在 [设置页单测](../tests/settings/panel.test.ts) 中用英文宿主验证自动语言，避免中文测试环境掩盖错误。
+
 ## 3. 测试环境
 
 ### 3.1 jsdom 的 `contentWindow` 不要覆盖
@@ -243,13 +251,15 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：用 CDP `Input.dispatchKeyEvent`（keyDown + keyUp，`windowsVirtualKeyCode: 27`）。
 
-### 3.6 截图在这台机器上不可靠
+### 3.6 最小化窗口会影响 CDP 截图和布局验收
 
 `Page.captureScreenshot` 在最小化窗口下一律超时（15/20/60s 都试过）；`fromSurface: false` 能秒回但只有纯背景；`capturePage()` 返回近全黑。
 
 **对策**：几何断言（iframe 的宽高、`scrollHeight`、父元素标签）当主证据。非要图就用 PNG 像素统计判断「是不是真实画面」：`色数 > 200 且暗像素 > 5%`。
 
 设置页可以在隔离实例中还原窗口，用 CDP 设置实际视口，先检查页面和设置面板各自的横向溢出，再用 `Page.captureScreenshot` 截图。在现有桌面版 Obsidian 里，设置可能默认另开窗口，测试将设置面板留在当前 CDP 目标内。窄窗里的隐藏下拉框测宽副本（`select.is-measuring`）也会撑大 `scrollWidth`，即使可见控件已经缩到可用宽度。见 [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)。
+
+可见控件的边界也需要结合截图检查文字截断。实测 420px 桌面窗口仍显示宿主侧栏，设置内容宽度只有 100px。页面和面板均无横向溢出，英文下拉框的长选项仍会被截断。这个桌面结果不适用于判断手机端设置页的可读性。
 
 ### 3.7 构建失败会静默留下旧的 `main.js`
 
