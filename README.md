@@ -140,4 +140,4 @@ npm run check          # guard + build + test
 npm run deploy -- <库名>   # 部署到本机某个库的 .obsidian/plugins/html-frame
 ```
 
-设计记录在 `docs/adr/`，术语表在 `GLOSSARY.md`。
+设计记录在 `docs/adr/`，术语表在 `GLOSSARY.md`，跨会话复用的踩坑记录在 `docs/agent-lessons.md`。
