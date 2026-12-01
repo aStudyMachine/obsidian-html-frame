@@ -195,8 +195,7 @@ export async function openNote(page, notePath, mode = "preview") {
 	await page.ev(`(async () => {
     const file = window.app.vault.getAbstractFileByPath(${JSON.stringify(notePath)});
     const leaf = window.app.workspace.getLeaf(false);
-    // openFile 传的 state.mode 在复用已有 leaf 时不生效（视图不复建），
-    // 必须显式 setViewState 才会切换预览/源码。
+    // 直接指定测试笔记的视图状态，避免沿用当前标签的模式。
     await leaf.setViewState({ type: "markdown", state: { file: file.path, mode: ${JSON.stringify(mode)} } });
     return true;
   })()`);

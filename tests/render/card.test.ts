@@ -345,7 +345,7 @@ describe("renderEmbed：正常渲染", () => {
 		expect(container.querySelector("iframe")?.getAttribute("sandbox")).not.toContain("allow-scripts");
 	});
 
-	it("点编辑源码用当前 leaf 打开该 html", async () => {
+	it("点编辑源码用当前 leaf 以源码模式打开该 html", async () => {
 		const openFile = vi.fn(async () => undefined);
 		const getLeaf = vi.fn(() => ({ openFile }));
 		const { card, container, deps } = makeCard();
@@ -360,8 +360,9 @@ describe("renderEmbed：正常渲染", () => {
 
 		expect(getLeaf).toHaveBeenCalledWith(false);
 		expect(openFile).toHaveBeenCalledTimes(1);
-		expect((openFile.mock.calls[0] as unknown[])[0]).toEqual(
+		expect(openFile).toHaveBeenCalledWith(
 			expect.objectContaining({ path: "assets/a.html" }),
+			{ state: { mode: "source", source: true } },
 		);
 	});
 

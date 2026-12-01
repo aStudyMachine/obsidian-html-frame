@@ -475,7 +475,8 @@ this.contentEl.style.height = "";
 		const resolved = this.resolve();
 		if (!resolved) return;
 		const leaf = this.deps.app.workspace.getLeaf(false);
-		void leaf.openFile(resolved.file);
+		// mode 为 source 时仍可能使用实时预览；source 为 true 才显示原始源码。
+		void leaf.openFile(resolved.file, { state: { mode: "source", source: true } });
 	}
 
 	private openExternal(): void {
