@@ -131,6 +131,13 @@ allow-same-origin allow-popups allow-popups-to-escape-sandbox
 - 文件编码按 BOM → UTF-8 严格解码 → `<meta charset>` → GBK 的顺序判断。GBK 页面不会乱码，但也不保证所有古董编码都认得。
 - 内容里的站内链接不会桥接到 Obsidian —— 一律走系统浏览器。桥接需要 `postMessage` 加路径反查，脚本关闭时根本跑不起来。
 
+## 让 Agent 维护知识库
+
+1. 把 [HTML Frame 维护 Skill](skills/html-frame-maintenance/SKILL.md) 复制到目标库的 `.agents/skills/html-frame-maintenance/SKILL.md`。
+2. 把 [HTML Frame 指令块](skills/html-frame-maintenance/AGENTS.snippet.md) 连同起止标记合入库根 `AGENTS.md`。已有旧版 HTML Frame 小节时，用指令块替换该小节。
+
+更新时从仓库复制这两个源文件的内容。库根 `AGENTS.md` 中只替换 `html-frame-maintenance:start` 和 `html-frame-maintenance:end` 标记之间的区块（含标记）。
+
 ## 开发
 
 ```bash
