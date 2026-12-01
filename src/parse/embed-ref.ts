@@ -46,7 +46,7 @@ const NATIVE_SIZE = /^\s*(\d+)\s*(?:x\s*(\d+)\s*)?$/i;
  */
 function parseCssSize(token: string): SizeIntent {
 	const size: SizeIntent = {};
-	const parts = token.split(/[;|]/);
+	const parts = token.split(/;|\\?\|/);
 	for (const part of parts) {
 		const native = part.match(NATIVE_SIZE);
 		if (native) {
@@ -92,6 +92,34 @@ export function parseSizeToken(token: string): SizeIntent {
 	}
 
 	return {};
+}
+
+/** 只匹配从指定位置开始的 Wiki 嵌入，不吞掉同一行的后续文字。 */
+export function readWikiEmbed(text: string): { original: string; path: string; token: string; separator: string } | null {
+	const match = /^!\[\[([^\]\r\n|]+?)(?:(\\?\|)([^\]\r\n]*))?\]\]/.exec(text);
+	return match ? { original: match[0], path: match[1], token: match[3] ?? "", separator: match[2] ?? "|" } : null;
+}
+
+/** 替换识别到的尺寸，保留路径、锚点以及旧 token 里的其它文字。 */
+export function writeWikiEmbed(embed: NonNullable<ReturnType<typeof readWikiEmbed>>, size: SizeIntent, inTable = false): string {
+	const current = parseSizeToken(embed.token);
+	if (current.width === size.width && current.height === size.height) return embed.original;
+	const parts = embed.token.split(/(\\?\||;)/);
+	let other = "";
+	for (let index = 0; index < parts.length; index += 2) {
+		const part = parts[index];
+		const parsed = parseSizeToken(part);
+		if (!parsed.width && !parsed.height && part.trim()) {
+			other += other ? parts[index - 1] + part : part.trimStart();
+		}
+	}
+	const dimensions = [
+		size.width && `width: ${size.width}`,
+		size.height && `height: ${size.height}`,
+	].filter(Boolean).join("; ");
+	const token = [other, dimensions].filter(Boolean).join("; ");
+	const separator = inTable ? "\\|" : embed.separator;
+	return `![[${embed.path}${token ? separator + token : ""}]]`;
 }
 
 /**

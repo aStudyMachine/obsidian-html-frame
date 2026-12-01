@@ -6,6 +6,8 @@ import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, 
 import { HtmlFrameCard } from "./render/card";
 import { buildSandboxAttribute } from "./render/iframe";
 import { HtmlFrameViewerModal } from "./view/viewer";
+import { CardSizeModal } from "./view/card-size";
+import type { LocateCardSize } from "./live/card-size-source";
 import type { EmbedRef } from "./parse/embed-ref";
 
 const EMBED_HTML_ID = "embed-html";
@@ -125,7 +127,7 @@ export default class HtmlFramePlugin extends Plugin {
 	}
 
 	/** 两条渲染路径共用的卡片工厂。 */
-	createCard(ref: EmbedRef, sourcePath: string): HtmlFrameCard {
+	createCard(ref: EmbedRef, sourcePath: string, locateSize?: LocateCardSize): HtmlFrameCard {
 		const card = new HtmlFrameCard({
 			app: this.app,
 			settings: this.settings,
@@ -135,6 +137,14 @@ export default class HtmlFramePlugin extends Plugin {
 			canEditSource: this.canEditSource,
 			debug: this.debug,
 			onExpand: (target) => this.openViewer(target),
+			onResize: locateSize && (() => {
+				const save = locateSize();
+				if (!save) {
+					new Notice(t("cardSize.unavailable"));
+					return;
+				}
+				new CardSizeModal(this.app, ref.size, save).open();
+			}),
 			io: {
 				fetchText: async (url) => {
 					const response = await fetch(url);

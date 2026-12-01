@@ -31,8 +31,8 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	height: 32px;
-	padding: 0 8px;
+	min-height: 32px;
+	padding: 3px 8px;
 	background: linear-gradient(to bottom, var(--background-primary) 60%, transparent);
 	opacity: 0;
 	transition: opacity 150ms ease;
@@ -54,7 +54,7 @@
 }
 
 .html-frame-filename {
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	min-width: 0;
 	font-size: var(--font-ui-smaller, 12px);
 	color: var(--text-muted);
@@ -65,9 +65,12 @@
 
 .html-frame-actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 2px;
-	flex: 0 0 auto;
+	flex: 0 1 auto;
+	min-width: 0;
 }
 
 .html-frame-actions button {
@@ -88,6 +91,43 @@
 .html-frame-actions button:hover {
 	background: var(--background-modifier-hover);
 	color: var(--text-normal);
+}
+
+.html-frame-size-form,
+.html-frame-size-row,
+.html-frame-size-row label,
+.html-frame-size-custom {
+	display: grid;
+	gap: 8px;
+}
+
+.html-frame-size-form {
+	gap: 16px;
+}
+
+.html-frame-size-custom {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.html-frame-size-row :is(input, select) {
+	min-width: 0;
+	width: 100%;
+}
+
+.html-frame-size-row [hidden],
+.html-frame-size-error:empty {
+	display: none;
+}
+
+.html-frame-size-error {
+	color: var(--text-error);
+}
+
+.html-frame-size-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 /* --------------------------------------------------------------------------

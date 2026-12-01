@@ -31,6 +31,7 @@ export interface CardDeps {
 	debug: (message: string) => void;
 	/** 展开查看的回调，由插件弹 Modal。 */
 	onExpand: (card: HtmlFrameCard) => void;
+	onResize?: () => void;
 	/** 覆盖 IO，便于单测。 */
 	io?: {
 		resolveFile?: () => { file: TFile; resourcePath: string } | null;
@@ -120,6 +121,17 @@ export class HtmlFrameCard {
 		if (this.deps.path.includes("/")) return false;
 		const base = filePath.includes("/") ? filePath.slice(filePath.lastIndexOf("/") + 1) : filePath;
 		return base.toLowerCase() === this.deps.path.toLowerCase();
+	}
+
+	/** 宿主复用嵌入节点时，沿用当前 iframe 并应用更新后的尺寸。 */
+	setSize(size: SizeIntent): void {
+		if (size.width === this.deps.size.width && size.height === this.deps.size.height) return;
+		this.deps.size = size;
+		this.applyWidth();
+		if (this.frame) {
+			this.applyHeight(this.frame, this.initialHeightPx());
+			this.measure(this.frame);
+		}
 	}
 
 	/** 首次挂载：决定立即加载还是懒挂载。 */
@@ -376,15 +388,17 @@ export class HtmlFrameCard {
 		if (doc.body) this.resizeObserver.observe(doc.body);
 	}
 
-private applySizing(): void {
-const width = this.deps.size.width ?? this.deps.settings.defaultWidth;
-if (width) this.el.style.width = width;
-this.contentEl.style.minHeight = this.deps.settings.minHeight;
-this.contentEl.style.maxHeight = this.deps.settings.maxHeight;
-// 降级时写死过 height:auto / maxHeight:none（见 showDegraded），回正常态必须复位，
-// 否则 70vh 上限失效、残留的 auto 又和测高得到的 px 高度打架（Story 45）。
-this.contentEl.style.height = "";
-}
+	private applyWidth(): void {
+		this.el.style.width = this.deps.size.width ?? this.deps.settings.defaultWidth;
+	}
+
+	private applySizing(): void {
+		this.applyWidth();
+		this.contentEl.style.minHeight = this.deps.settings.minHeight;
+		this.contentEl.style.maxHeight = this.deps.settings.maxHeight;
+		// 降级状态移除了高度限制，恢复加载时复位。
+		this.contentEl.style.height = "";
+	}
 
 /** 设置变更后重排：外观与尺寸都按当前设置重算。 */
 	private applyAppearance(): void {
@@ -416,6 +430,8 @@ this.contentEl.style.height = "";
 		}
 
 		addButton("maximize", t("toolbar.expand"), () => this.deps.onExpand(this));
+		const resize = this.deps.onResize;
+		if (resize) addButton("scaling", t("toolbar.cardSize"), resize);
 		addButton("more-horizontal", t("toolbar.more"), (event) => {
 			const menu = new Menu();
 			menu.addItem((item) =>

@@ -1,6 +1,29 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { isHtmlPath, parseEmbedRef, parseSizeToken, sanitizeLength } from "../../src/parse/embed-ref";
+import { isHtmlPath, parseEmbedRef, parseSizeToken, readWikiEmbed, sanitizeLength, writeWikiEmbed } from "../../src/parse/embed-ref";
+
+describe("单卡片尺寸写回", () => {
+	it("保留路径、锚点和别名，只替换目标嵌入的尺寸字段", () => {
+		const embed = readWikiEmbed("![[folder/a.html#top|封面|100x200; height: 300px]] ![[a.html]]");
+		expect(embed?.original).toBe("![[folder/a.html#top|封面|100x200; height: 300px]]");
+		expect(writeWikiEmbed(embed!, { height: "420px" })).toBe("![[folder/a.html#top|封面; height: 420px]]");
+		expect(writeWikiEmbed(embed!, {})).toBe("![[folder/a.html#top|封面]]");
+	});
+
+	it("尺寸未变化时保留原来的数字写法", () => {
+		const embed = readWikiEmbed("![[a.html|640 x 480]]");
+		expect(writeWikiEmbed(embed!, { width: "640px", height: "480px" })).toBe(embed?.original);
+	});
+
+	it("在 Markdown 表格内保留管道转义", () => {
+		const embed = readWikiEmbed("![[a.html]]");
+		expect(writeWikiEmbed(embed!, { width: "80%" }, true)).toBe("![[a.html\\|width: 80%]]");
+		const existing = readWikiEmbed("![[a.html\\|封面\\|640]]");
+		expect(existing?.path).toBe("a.html");
+		expect(parseSizeToken(existing!.token).width).toBe("640px");
+		expect(writeWikiEmbed(existing!, { width: "80%" }, true)).toBe("![[a.html\\|封面; width: 80%]]");
+	});
+});
 
 describe("isHtmlPath", () => {
 	it("识别 .html / .htm，忽略查询串与锚点", () => {

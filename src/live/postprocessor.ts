@@ -1,5 +1,7 @@
 import type HtmlFramePlugin from "../main";
-import { isHtmlPath, parseEmbedRef } from "../parse/embed-ref";
+import { isHtmlPath, parseEmbedRef, type EmbedRef } from "../parse/embed-ref";
+import type { HtmlFrameCard } from "../render/card";
+import { readingSizeLocators, type LocateCardSize } from "./card-size-source";
 
 /** 卡片在实时预览里的宿主 div。 */
 export const HOST_CLASS = "html-frame-host";
@@ -9,6 +11,7 @@ export const GUARD_CLASS = "html-frame-guarded";
 export const HIDDEN_CLASS = "html-frame-native-hidden";
 
 const PROCESSED_ATTR = "data-html-frame-processed";
+const liveCards = new WeakMap<HTMLElement, { card: HtmlFrameCard; ref: EmbedRef; sourcePath: string }>();
 
 /**
  * 阅读视图：接住 `.internal-embed` 里指向 html 的元素。
@@ -23,19 +26,27 @@ const PROCESSED_ATTR = "data-html-frame-processed";
 export function registerReadingView(plugin: HtmlFramePlugin): void {
 	plugin.registerMarkdownPostProcessor((element, ctx) => {
 		if (!plugin.shouldRender()) return;
-		const embeds = [...element.querySelectorAll<HTMLElement>(".internal-embed[src]")];
-		for (const embed of embeds) {
+		const embeds: { embed: HTMLElement; ref: EmbedRef }[] = [];
+		for (const embed of element.querySelectorAll<HTMLElement>(".internal-embed[src]")) {
 			if (embed.closest("[data-html-frame-path]")) continue;
 			if (embed.hasAttribute(PROCESSED_ATTR)) continue;
 
 			const ref = parseEmbedRef(embed);
 			if (!ref || !isHtmlPath(ref.path)) continue;
+			embeds.push({ embed, ref });
+		}
+		if (!embeds.length) return;
+		const getSection = () => ctx.getSectionInfo(element);
+		const locations = getSection() && readingSizeLocators(plugin.app, ctx.sourcePath, getSection, embeds.map(({ embed, ref }) => ({
+			ref,
+			inTable: embed.closest("table") !== null,
+		})));
+		embeds.forEach(({ embed, ref }, index) => {
 			embed.setAttribute(PROCESSED_ATTR, "1");
-
-			const card = plugin.createCard(ref, ctx.sourcePath);
+			const card = plugin.createCard(ref, ctx.sourcePath, locations?.[index]);
 			embed.replaceWith(card.el);
 			card.start();
-		}
+		});
 	});
 }
 
@@ -53,38 +64,49 @@ export function registerReadingView(plugin: HtmlFramePlugin): void {
  * 隐藏必须靠**父级上的类选择器**（见 styles.css），因为官方渲染器之后还会异步
  * 往这个 widget 里追加节点，一次性加类盖不住后来的。
  */
-export function scanLivePreview(plugin: HtmlFramePlugin, root: HTMLElement, sourcePath: string): void {
+export function scanLivePreview(
+	plugin: HtmlFramePlugin,
+	root: HTMLElement,
+	sourcePath: string,
+	locateSize: (embed: HTMLElement, ref: EmbedRef) => LocateCardSize,
+): void {
 	if (!plugin.shouldRender()) return;
 
-	const embeds = [...root.querySelectorAll<HTMLElement>(".internal-embed[src]")];
+	const embeds = root.querySelectorAll<HTMLElement>(".internal-embed:is([src], .html-frame-guarded)");
 	for (const embed of embeds) {
 		if (embed.closest("[data-html-frame-path]")) continue;
 
-		if (embed.classList.contains(GUARD_CLASS)) {
-			// 官方可能已重渲染过，继续按住它新加的子节点
-			hideNativeChildren(embed);
+		const existing = liveCards.get(embed);
+		const ref = parseEmbedRef(embed);
+		if (!ref || !isHtmlPath(ref.path)) {
+			if (existing) {
+				existing.card.destroy();
+				embed.querySelector(`:scope > .${HOST_CLASS}`)?.remove();
+				embed.removeClass(GUARD_CLASS);
+				for (const child of embed.children) child.removeClass(HIDDEN_CLASS);
+				liveCards.delete(embed);
+			}
 			continue;
 		}
-		if (embed.hasAttribute(PROCESSED_ATTR)) continue;
 
-		const ref = parseEmbedRef(embed);
-		if (!ref || !isHtmlPath(ref.path)) continue;
-
-		embed.setAttribute(PROCESSED_ATTR, "1");
-
-             const host = embed.createDiv({ cls: HOST_CLASS });
-             const card = plugin.createCard(ref, sourcePath);
-             host.appendChild(card.el);
-             card.start();
-
-             // 拦掉 Obsidian 挂在 widget 根节点的单击监听。
-             // html 没有 embed creator，Sa.loadFile 走 UN 类，它给 .internal-embed 注册了
-             // click → getLeaf(isModEvent(n)).openFile(file)：普通单击就把宿主笔记换成 html 源码。
-             // 卡片是插在同一个 widget 里的子节点，事件会冒泡上去；在 host 上截住。
-             host.addEventListener("click", (event) => event.stopPropagation());
-
-             embed.addClass(GUARD_CLASS);
-             hideNativeChildren(embed);
+		if (existing && existing.ref.path === ref.path && existing.sourcePath === sourcePath && embed.contains(existing.card.el)) {
+			existing.card.setSize(ref.size);
+			Object.assign(existing.ref, ref);
+		} else {
+			let host = embed.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);
+			if (!host) {
+				host = embed.createDiv({ cls: HOST_CLASS });
+				// 拦掉 widget 根节点的原生单击，避免打开 HTML 并替换宿主笔记。
+				host.addEventListener("click", (event) => event.stopPropagation());
+			}
+			existing?.card.destroy();
+			const card = plugin.createCard(ref, sourcePath, locateSize(embed, ref));
+			host.appendChild(card.el);
+			liveCards.set(embed, { card, ref, sourcePath });
+			card.start();
+		}
+		embed.addClass(GUARD_CLASS);
+		hideNativeChildren(embed);
 	}
 }
 
