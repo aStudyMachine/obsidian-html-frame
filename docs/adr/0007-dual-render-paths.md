@@ -74,15 +74,12 @@ CSS 用父级选择器按住原生子节点：
 containerEl.addEventListener("click", (n) => app.workspace.getLeaf(X.isModEvent(n)).openFile(file));
 ```
 
-卡片是同一个 widget 里的子节点，事件从卡片冒泡上去就命中这条监听；普通单击 `getLeaf(false)` 拿当前 leaf，`openFile(html)` 直接把宿主笔记换掉。实测路径：光标落在卡片 padding、工具条空白或边框上单击。
+原生监听收到单击就可能把当前标签页换成 HTML 文件。点击有两条路径。
 
-所以 `scanLivePreview` 建完 host 立刻加：
+- 点击插件卡片的空白处，事件经过 `.html-frame-host` 冒泡到 widget 根。`scanLivePreview` 在 host 上截断冒泡，卡片按钮仍可先处理各自的点击。
+- 点击原生 widget 的留白，目标就是 `.internal-embed.html-frame-guarded`，事件路径不经过 host。编辑器扩展在 `contentDOM` 的捕获阶段拦截这个目标，并随编辑器扩展销毁移除监听。卡片按钮和未接管的原生嵌入无需经过这道拦截。
 
-```ts
-host.addEventListener("click", (event) => event.stopPropagation());
-```
-
-挂在 host 上而不是 `.internal-embed`：事件从卡片 target 冒泡到 host 时先被截住，永远到不了 widget 根。工具条按钮自己也有 `stopPropagation`，但卡片空白区没有，必须由 host 兜底。
+[查看器 E2E](../../tests/e2e/cases/viewer.e2e.mjs) 用坐标点击留白，确认命中原生 widget 且当前文件仍是宿主笔记。
 
 阅读视图不需要这条 —— 那个 `.internal-embed` 已被 `replaceWith` 掉，监听随之消失。
 
@@ -106,6 +103,5 @@ host.addEventListener("click", (event) => event.stopPropagation());
 
 - `src/live/postprocessor.ts` 里两个函数必须分开写，不能提取成一个「通用接管」。
 - 每次重扫都要对已 guarded 的 widget 重新 `hideNativeChildren`（官方可能又追加了节点）。
-- 实时预览的 host 必须截 click，否则单击卡片空白区会把宿主笔记换成 html（见上）。这条没有编译期保障，靠 e2e 拦住。
 - 选择器 `.internal-embed[src]` 依赖 Obsidian 内部类名，是事实上的私有契约。失效时表现为「不接管」（原生占位卡片），不会崩。
 - 实时预览侧一旦改成 `replaceWith`，e2e 用例 `live-preview` 的第一条断言（`.internal-embed` 必须还在）会立刻失败 —— 这就是它的守门作用。

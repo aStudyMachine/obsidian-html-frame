@@ -9,11 +9,11 @@
  * - 页面内的 helper 必须在页面里赋值，表达式里不能引用 Node 侧变量。
  */
 import { openNote, reveal } from "../lib/obsidian.mjs";
-import { clickElement, pressKey, visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
+import { clickAt, clickElement, pressKey, visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
 export const slug = "viewer";
 export const name = "展开查看器";
-export const items = "工具栏按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开";
+export const items = "工具栏按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开、不跳转";
 
 const EXPAND_BUTTON = `${visibleInActiveLeaf('.html-frame-actions button:is([aria-label="展开查看"], [aria-label="Expand"])')}[0]`;
 const CARD = `${visibleInActiveLeaf(".html-frame-card")}[0]`;
@@ -109,15 +109,16 @@ export async function run(context) {
 	);
 
 	// 4. 内容真的渲染了、sandbox 仍是同源三值
-	const frameInfo = await page.ev(`(() => {
+	const frameInfo = await waitFor(() => page.ev(`(() => {
     const f = window.__hf.pick('.html-frame-modal iframe');
-    if (!f) return null;
+    const h1 = f?.contentDocument?.querySelector('h1');
+    if (!h1) return null;
     return {
-      h1: f.contentDocument?.querySelector('h1')?.textContent ?? null,
+      h1: h1.textContent,
       sandbox: f.getAttribute('sandbox'),
       docH: f.contentDocument?.documentElement?.scrollHeight ?? 0,
     };
-  })()`);
+  })()`), { label: "查看器内 HTML 加载" });
 	check("查看器内 iframe 渲染了内容", frameInfo?.h1 === "Viewer Target", JSON.stringify(frameInfo));
 	check(
 		"查看器内 sandbox 含 allow-same-origin",
@@ -187,7 +188,36 @@ export async function run(context) {
 	await new Promise((resolve) => setTimeout(resolve, 500));
 	check("关闭按钮能关闭", !(await page.ev(`!!window.__hf.modal()`)));
 
-	// 9. 被动区域用箭头光标，单击、双击均不打开浮层。
+	// 实时预览的原生 widget 在插件卡片外还有一圈留白，坐标点击必须直接命中它。
+	await openNote(page, "notes/viewer.md", "source");
+	await page.ev(`(() => {
+		window.app.workspace.activeLeaf.view.editor.setCursor({ line: 0, ch: 0 });
+		return true;
+	})()`);
+	const gutter = await waitFor(() => page.ev(`(() => {
+		const card = ${CARD};
+		const widget = card?.closest(".html-frame-guarded");
+		if (!widget) return null;
+		const outer = widget.getBoundingClientRect();
+		const inner = card.getBoundingClientRect();
+		const x = inner.left + inner.width / 2;
+		const y = (outer.top + inner.top) / 2;
+		return document.elementFromPoint(x, y) === widget ? { x, y } : null;
+	})()`), { label: "原生嵌入外框可点击区域" });
+	await clickAt(page, gutter);
+	const afterGutterClick = await page.ev(`({
+		path: window.app.workspace.getActiveFile()?.path,
+		expanded: !!window.__hf.modal(),
+		cursor: window.app.workspace.activeLeaf?.view?.editor?.getCursor(),
+	})`);
+	check("点击实时预览的嵌入外框不跳转、不展开",
+		afterGutterClick.path === "notes/viewer.md" && !afterGutterClick.expanded,
+		JSON.stringify(afterGutterClick));
+	check("点击实时预览的嵌入外框不移动编辑光标",
+		afterGutterClick.cursor?.line === 0 && afterGutterClick.cursor?.ch === 0,
+		JSON.stringify(afterGutterClick));
+
+	// 9. 被动区域用箭头光标，单击、双击都留在当前笔记。
 	for (const mode of ["source", "preview"]) {
 		await openNote(page, "notes/viewer.md", mode);
 		await waitFor(() => page.ev(`!!${CARD_IFRAME}`), { label: "可见卡片出现" });
@@ -211,12 +241,17 @@ export async function run(context) {
 		check(`${mode} 中展开按钮显示手形光标`, cursors.button === "pointer", cursors.button);
 		for (const selector of [".html-frame-filename", ".html-frame-toolbar", ".html-frame-card"]) {
 			for (const gesture of ["click", "dblclick"]) {
-				const opened = await page.ev(`(() => {
+				const afterClick = await page.ev(`(() => {
 					const el = ${visibleInActiveLeaf(selector)}[0];
 					el.dispatchEvent(new MouseEvent(${JSON.stringify(gesture)}, { bubbles: true }));
-					return !!window.__hf.modal();
+					return new Promise((resolve) => requestAnimationFrame(() => resolve({
+						path: window.app.workspace.getActiveFile()?.path,
+						expanded: !!window.__hf.modal(),
+					})));
 				})()`);
-				check(`${mode} 中 ${selector} 的 ${gesture} 不展开`, !opened);
+				check(`${mode} 中 ${selector} 的 ${gesture} 不跳转、不展开`,
+					afterClick.path === "notes/viewer.md" && !afterClick.expanded,
+					JSON.stringify(afterClick));
 			}
 		}
 	}

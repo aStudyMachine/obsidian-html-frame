@@ -20,7 +20,7 @@
 
 **取证**：`DOMDebugger.getEventListeners` 读 `.internal-embed` 上有三条 click/mousedown，handler 描述里能看到 `openLinkText`。
 
-**对策**：建完 host 立刻调用 `host.addEventListener("click", (event) => event.stopPropagation())`，在事件到达 widget 根之前截断冒泡。Obsidian 的打开文件监听就挂在 widget 根。
+**对策**：检查点击落在卡片内还是 widget 留白，分别验证 [host 冒泡拦截与编辑器捕获拦截](adr/0007-dual-render-paths.md#实时预览必须自己截住-click否则点一下就换笔记)。留白回归要用坐标点击，先用 `elementFromPoint` 确认目标是 widget，再检查当前文件路径。只给卡片派发点击无法覆盖这条路径。
 
 光标样式沿父节点继承。撤掉点击处理后，仍要检查 `.html-frame-card` 及已接管的 `.internal-embed` 的计算样式。[查看器 E2E](../tests/e2e/cases/viewer.e2e.mjs) 从两种视图检查文件名、工具条空白处和边框的光标，并核对单击、双击和按钮行为。
 

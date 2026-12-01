@@ -1,7 +1,7 @@
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import { editorInfoField, editorLivePreviewField } from "obsidian";
 import type HtmlFramePlugin from "../main";
-import { scanLivePreview } from "./postprocessor";
+import { GUARD_CLASS, scanLivePreview } from "./postprocessor";
 import { liveSizeSaver } from "./card-size-source";
 
 /**
@@ -19,6 +19,7 @@ export function createLivePreviewExtension(plugin: HtmlFramePlugin) {
 
 			constructor(view: EditorView) {
 				this.view = view;
+				view.contentDOM.addEventListener("click", this.blockWidgetClick, true);
 				this.attachObserver();
 				this.scan();
 			}
@@ -29,9 +30,16 @@ export function createLivePreviewExtension(plugin: HtmlFramePlugin) {
 			}
 
 			destroy(): void {
+				this.view.contentDOM.removeEventListener("click", this.blockWidgetClick, true);
 				this.observer?.disconnect();
 				this.observer = null;
 			}
+
+			private readonly blockWidgetClick = (event: MouseEvent): void => {
+				// 留白直接命中原生 widget，在事件到达它的打开文件监听之前拦截。
+				const target = event.target as Element | null;
+				if (target?.classList?.contains(GUARD_CLASS)) event.stopPropagation();
+			};
 
 			private attachObserver(): void {
 				const MO = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
