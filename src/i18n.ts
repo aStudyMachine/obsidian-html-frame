@@ -1,6 +1,5 @@
 /**
- * 文案表。键名全小写点分，值用 {name} 占位。
- * 加语种只需在每个条目里加一列，不改调用点。
+ * 文案表。键名按界面分组，文本用 {name} 作占位符。
  */
 
 export type Lang = "zh" | "en";
@@ -55,8 +54,8 @@ const TEXT: Record<string, Entry> = {
 
 	// 提示
 	"notice.conflict": {
-		zh: "检测到 Embed HTML 插件与本插件同时启用。两者会重复渲染 HTML 嵌入，请停用其中一个。",
-		en: "Embed HTML and HTML Frame are both enabled. HTML embeds will render twice. Please disable one of them.",
+		zh: "检测到 Embed HTML 已启用，HTML Frame 已暂停渲染。要使用 HTML Frame，请禁用 Embed HTML 后重新打开笔记。",
+		en: "HTML Frame has paused rendering because Embed HTML is enabled. To use HTML Frame, disable Embed HTML and reopen the note.",
 	},
 	"notice.extensionBusy": {
 		zh: "html/htm 扩展名已被其他插件占用，「编辑源码」入口不可用；卡片渲染不受影响。",
@@ -155,11 +154,7 @@ export function setLanguage(lang: Lang): void {
 	current = lang;
 }
 
-export function getLanguage(): Lang {
-	return current;
-}
-
-/** 从 Obsidian 的 locale 字符串推断。zh / zh-TW 都给中文，其余给英文。 */
+/** 按 Obsidian 语言代码选择译文。zh / zh-TW 用中文，其他语言用英文，缺失时用中文。 */
 export function resolveLanguage(locale: string | undefined): Lang {
 	if (!locale) return "zh";
 	return locale.toLowerCase().startsWith("zh") ? "zh" : "en";
@@ -178,11 +173,6 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 		}
 	}
 	return text;
-}
-
-/** 供测试使用：拿到全部键，便于断言没有遗漏。 */
-export function allKeys(): string[] {
-	return Object.keys(TEXT);
 }
 
 export function hasKey(key: string): boolean {

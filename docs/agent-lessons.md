@@ -20,7 +20,9 @@
 
 **取证**：`DOMDebugger.getEventListeners` 读 `.internal-embed` 上有三条 click/mousedown，handler 描述里能看到 `openLinkText`。
 
-**对策**：建完 host 立刻 `host.addEventListener("click", (event) => event.stopPropagation())`。挂 host 不挂 widget 根 —— 挂在根上会把官方监听一起挡掉，隐藏的原生节点连点击都没有了。
+**对策**：建完 host 立刻调用 `host.addEventListener("click", (event) => event.stopPropagation())`，在事件到达 widget 根之前截断冒泡。Obsidian 的打开文件监听就挂在 widget 根。
+
+光标样式沿父节点继承。撤掉点击处理后，仍要检查 `.html-frame-card` 及已接管的 `.internal-embed` 的计算样式。[查看器 E2E](../tests/e2e/cases/viewer.e2e.mjs) 从两种视图检查文件名、工具条空白处和边框的光标，并核对单击、双击和按钮行为。
 
 ### 1.3 `registerExtensions` 对已占用的扩展名直接 throw
 
@@ -165,6 +167,14 @@
 
 **对策**：调用 `openFile` 时传入 `{ state: { mode: "source", source: true } }`。[源码模式端到端测试](../tests/e2e/cases/edit-source.e2e.mjs) 从两种宿主视图点击按钮，再等待可见编辑器显示原始 HTML。文件路径和视图状态可能早于编辑器内容更新。
 
+### 1.12 阅读视图复用段落后旧源码位置会失效
+
+**现象**：改完第一段卡片后，第二段同名卡片仍可见，但点击「调整尺寸」会提示无法定位。
+
+**根因**：实测 Obsidian 把第一段 DOM 复用于第二处引用。卡片挂载时保存的 `section.text` 和行区间已经过期。点击时重新读取的区间才对应当前段落。
+
+**对策**：在同一阅读页连续修改同一路径的两处引用，每次核对笔记全文。表格同时核对相邻单元格，脚注同时核对定义顺序和渲染顺序。定位约束见 [ADR-0007](adr/0007-dual-render-paths.md#单卡片尺寸写回)，复现见[单卡片尺寸 E2E](../tests/e2e/cases/card-size.e2e.mjs)。
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
@@ -215,6 +225,12 @@
 
 **对策**：通过 Obsidian 公开 API `getLanguage()` 取值。在 [设置页单测](../tests/settings/panel.test.ts) 中用英文宿主验证自动语言，避免中文测试环境掩盖错误。
 
+### 2.7 卡片有留白时分别测量卡片和内页
+
+**排查**：先看该嵌入的 `width` 参数，再看当前库已保存的默认宽度，最后核对[代码初始值](../src/settings.ts)。初始值是 `100%`，已有库仍可能保存了 `80%`。同一笔记里，显式指定 `100%` 的另一张卡片可以覆盖库默认值。
+
+卡片边框已铺满时，进入 iframe 检查 HTML 自己的 `max-width`、外边距和内边距。分别量卡片和内页内容的边界，按留白出现的位置追查。
+
 ## 3. 测试环境
 
 ### 3.1 jsdom 的 `contentWindow` 不要覆盖
@@ -227,13 +243,13 @@
 
 jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load`。测试刷新切换时，屏蔽待替换 iframe 的这次自动事件，再手动触发 `load`。实际加载和布局由 [文件变更联动 E2E](../tests/e2e/cases/events.e2e.mjs) 验证。
 
-### 3.2 一个 source view 里会存在隐藏的卡片副本
+### 3.2 活动标签页内可能同时保留两种宿主视图的卡片
 
 **现象**：`document.querySelector('.html-frame-card')` 拿到的元素 rect 全 0。
 
 **根因**：同一个 leaf 里源码视图与预览视图并存，切换模式只改 `display`。`querySelector` 返回文档序第一个，可能落在隐藏的那个。
 
-**对策**：`[...querySelectorAll(sel)].find((el) => el.getClientRects().length > 0)`。
+**对策**：把 [`visibleInActiveLeaf(selector)`](../tests/e2e/lib/dom.mjs) 返回的表达式交给 `page.ev`。它只查活动标签页，用 `getClientRects()` 筛掉不参与布局的副本。窗口级浮层从窗口 DOM 查询。验证 CSS 可见性或鼠标命中时，分别检查计算样式或命中坐标。
 
 ### 3.3 `page.ev` 的表达式不能引用 Node 侧变量
 
@@ -293,7 +309,15 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **根因**：查看器那 10 项是一次性手工脚本，没进 `tests/e2e/cases/`，所以 `npm run test:e2e` 根本不跑它；验收表里写「已验」而实际无法复现。
 
-**对策**：任何要写进验收表的断言，都必须有一条能在仓库里跑起来的命令。手工脚本先挪成 `tests/e2e/cases/<slug>.e2e.mjs`（`slug` / `name` / `items` / `run(context)` 四个导出），样例文件同步写进 `scripts/gen-vault.mjs`。**验收表里每一行都要能指到一个文件路径。**
+**对策**：把要长期复跑的断言写进 `tests/e2e/cases/<slug>.e2e.mjs`，导出 `slug`、`name`、`items` 和 `run(context)`。共用样例由 `scripts/gen-vault.mjs` 生成，用例专用笔记可在隔离库里创建。验收记录链接到具体用例。
+
+### 3.10 切换宿主视图时等待下一步所依赖的状态
+
+**现象**：阅读视图保存后，磁盘已更新，实时预览也出现了预期数量的卡片，但立即打开尺寸对话框偶尔无法定位。
+
+**根因**：文件内容、元数据索引、编辑器缓冲区和渲染各自更新。看到卡片只能确认发生过渲染。
+
+**对策**：先等目标嵌入进入索引。切到实时预览后，等活动编辑器内容与预期快照一致，再进行下一次写入。编辑后分别检查笔记全文和卡片尺寸，确认重复嵌入中只有目标被修改。见[单卡片尺寸 E2E](../tests/e2e/cases/card-size.e2e.mjs)。
 
 ## 4. 本地部署
 
