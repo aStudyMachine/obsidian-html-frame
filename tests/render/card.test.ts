@@ -235,31 +235,32 @@ describe("renderEmbed：正常渲染", () => {
 		expect(container.querySelector(".html-frame-filename")?.textContent).toBe("assets/a.html");
 	});
 
-	it("点工具条文件名触发展开查看", async () => {
+	it("点工具条的独立按钮触发展开查看", async () => {
 		const onExpand = vi.fn();
 		const { card, container } = makeCard({ onExpand });
 		await flush(card);
 
-		const name = container.querySelector<HTMLElement>(".html-frame-filename");
-		expect(name).not.toBeNull();
-		name?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+		const expand = container.querySelector<HTMLButtonElement>('.html-frame-actions button[data-icon="maximize"]');
+		expect(expand?.getAttribute("aria-label")).toBeTruthy();
+		expand?.click();
 
 		expect(onExpand).toHaveBeenCalledTimes(1);
 		expect(onExpand.mock.calls[0]?.[0]).toBe(card);
 	});
 
-	it("文件名上按 Enter / 空格也触发展开", async () => {
+	it("文件名为普通文本，单击和按键均不展开", async () => {
 		const onExpand = vi.fn();
 		const { card, container } = makeCard({ onExpand });
 		await flush(card);
 
 		const name = container.querySelector<HTMLElement>(".html-frame-filename");
+		expect(name?.getAttribute("role")).toBeNull();
+		expect(name?.getAttribute("tabindex")).toBeNull();
+		name?.click();
 		name?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		name?.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-		name?.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
 
-		expect(onExpand).toHaveBeenCalledTimes(2);
-		expect(onExpand.mock.calls[0]?.[0]).toBe(card);
+		expect(onExpand).not.toHaveBeenCalled();
 	});
 
 	it("点刷新按钮后保留旧内容，直到新 iframe 加载并测高", async () => {
@@ -486,34 +487,13 @@ describe("renderEmbed：设置变更生效（Story 46–53）", () => {
 });
 
 describe("卡片交互", () => {
-	it("双击外框触发展开查看", async () => {
-		const onExpand = vi.fn();
-		const { card } = makeCard({ onExpand });
-		await flush(card);
-
-		card.el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10 }));
-		card.el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: 11, clientY: 11 }));
-
-		expect(onExpand).toHaveBeenCalledTimes(1);
-	});
-
-	it("拖拽过（位移超过阈值）的双击不展开", async () => {
-		const onExpand = vi.fn();
-		const { card } = makeCard({ onExpand });
-		await flush(card);
-
-		card.el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10 }));
-		card.el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: 60, clientY: 60 }));
-
-		expect(onExpand).not.toHaveBeenCalled();
-	});
-
-	it("单击卡片不展开（ADR-0008）", async () => {
+	it("单击或双击卡片空白区不展开（ADR-0008）", async () => {
 		const onExpand = vi.fn();
 		const { card } = makeCard({ onExpand });
 		await flush(card);
 
 		card.el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		card.el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 
 		expect(onExpand).not.toHaveBeenCalled();
 	});

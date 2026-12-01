@@ -245,9 +245,9 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 ### 3.4 Toolbar 靠 `:hover` 显示，无头环境点不到
 
-**现象**：点文件名打不开查看器，但人工点没问题。
+**现象**：自动化用坐标点击「展开查看」按钮时，工具条还未显示，点击落到下方内容。
 
-**根因**：`.html-frame-toolbar { opacity: 0; pointer-events: none }` 靠 `.html-frame-card:hover` 才显示。
+**根因**：桌面端的工具条默认透明且不接收指针事件，卡片悬停或工具条内有键盘焦点时才显示。
 
 **对策**：测试里先 `bar.style.opacity = '1'; bar.style.pointerEvents = 'auto'`。
 

@@ -14,9 +14,6 @@ export const CARD_PATH_ATTR = "data-html-frame-path";
 /** 卡片的状态。测试与插件都用它判断当前形态。 */
 export type CardState = "loading" | "ready" | "degraded";
 
-/** 判为「拖拽过」的位移阈值（px），沿用 clean-mermaid 的口径。 */
-const DRAG_CLICK_TOLERANCE = 4;
-
 /** 塌缩测高失败时的参考高度（px）。 */
 const REFERENCE_HEIGHT_PX = 640;
 
@@ -47,8 +44,6 @@ export class HtmlFrameCard {
 
 	private readonly deps: CardDeps;
 	private readonly contentEl: HTMLElement;
-	private readonly toolbarEl: HTMLElement;
-	private readonly fileNameEl: HTMLElement;
 
 	private frame: HTMLIFrameElement | null = null;
 	private frameAllowsScripts = false;
@@ -82,9 +77,9 @@ export class HtmlFrameCard {
 		this.el.setAttribute(CARD_PATH_ATTR, deps.path);
 		this.el.setAttribute("role", "group");
 
-		this.toolbarEl = this.el.createDiv({ cls: "html-frame-toolbar" });
-		this.fileNameEl = this.toolbarEl.createDiv({ cls: "html-frame-filename", text: deps.path });
-		const actionsEl = this.toolbarEl.createDiv({ cls: "html-frame-actions" });
+		const toolbarEl = this.el.createDiv({ cls: "html-frame-toolbar" });
+		toolbarEl.createDiv({ cls: "html-frame-filename", text: deps.path });
+		const actionsEl = toolbarEl.createDiv({ cls: "html-frame-actions" });
 
 		this.buildActions(actionsEl);
 
@@ -96,7 +91,7 @@ export class HtmlFrameCard {
 		printNote.setAttribute("aria-hidden", "true");
 
 		this.applySizing();
-		this.bindGestures();
+		this.applyAppearance();
 		this.setState("loading");
 		this.contentEl.createDiv({ cls: "html-frame-loading", text: "…" });
 	}
@@ -396,25 +391,6 @@ this.contentEl.style.height = "";
 		applyCardAppearance(this.el, this.deps.settings);
 	}
 
-	private bindGestures(): void {
-		this.applyAppearance();
-
-		// 单击不响应；双击外框展开（ADR-0008）
-		let downAt: { x: number; y: number } | null = null;
-		this.el.addEventListener("pointerdown", (event) => {
-			downAt = { x: event.clientX, y: event.clientY };
-		});
-		this.el.addEventListener("dblclick", (event) => {
-			if (downAt && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > DRAG_CLICK_TOLERANCE) {
-				return;
-			}
-			const target = event.target as HTMLElement | null;
-			// 点在工具条按钮上不该展开
-			if (target && target.closest(".html-frame-actions")) return;
-			this.deps.onExpand(this);
-		});
-	}
-
 	private buildActions(container: HTMLElement): void {
 		const addButton = (icon: string, label: string, onClick: (event: MouseEvent) => void): HTMLElement => {
 			const button = container.createEl("button", { cls: "html-frame-button" });
@@ -439,6 +415,7 @@ this.contentEl.style.height = "";
 			addButton("external-link", t("toolbar.openExternal"), () => this.openExternal());
 		}
 
+		addButton("maximize", t("toolbar.expand"), () => this.deps.onExpand(this));
 		addButton("more-horizontal", t("toolbar.more"), (event) => {
 			const menu = new Menu();
 			menu.addItem((item) =>
@@ -447,26 +424,7 @@ this.contentEl.style.height = "";
 					.setIcon("clipboard")
 					.onClick(() => void this.copyPath()),
 			);
-			menu.addItem((item) =>
-				item
-					.setTitle(t("toolbar.expand"))
-					.setIcon("maximize")
-					.onClick(() => this.deps.onExpand(this)),
-			);
 			menu.showAtMouseEvent(event);
-		});
-
-		this.fileNameEl.addEventListener("click", (event) => {
-			event.stopPropagation();
-			this.deps.onExpand(this);
-		});
-		this.fileNameEl.setAttribute("role", "button");
-		this.fileNameEl.setAttribute("tabindex", "0");
-		this.fileNameEl.addEventListener("keydown", (event) => {
-			if (event.key === "Enter" || event.key === " ") {
-				event.preventDefault();
-				this.deps.onExpand(this);
-			}
 		});
 	}
 

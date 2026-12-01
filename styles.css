@@ -13,8 +13,8 @@
 	border-radius: var(--radius-m, 6px);
 	background: var(--background-primary);
 	overflow: hidden;
-	/* 双击展开需要外层留出可命中的边距，否则手势落在 iframe 上永远收不到 */
 	padding: 0;
+	cursor: default;
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
@@ -39,7 +39,8 @@
 	pointer-events: none;
 }
 
-.html-frame-card:hover .html-frame-toolbar {
+.html-frame-card:hover .html-frame-toolbar,
+.html-frame-toolbar:focus-within {
 	opacity: 1;
 	pointer-events: auto;
 }
@@ -60,12 +61,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	cursor: pointer;
-}
-
-.html-frame-filename:hover {
-	color: var(--text-normal);
-	text-decoration: underline;
 }
 
 .html-frame-actions {
@@ -173,6 +168,11 @@
 .html-frame-host {
 	display: block;
 	width: 100%;
+}
+
+/* 接管后外层 widget 仍有原生嵌入的手形光标，空白区应显示箭头。 */
+.internal-embed.html-frame-guarded {
+	cursor: default;
 }
 
 .html-frame-guarded > *:not(.html-frame-host):not(style):not(script) {

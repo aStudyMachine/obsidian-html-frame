@@ -1,5 +1,5 @@
 /**
- * 展开查看器：打开 / 视口上限 / 内容渲染 / 拖边 / Esc / 遮罩 / 关闭按钮 / 双击外框。
+ * 展开查看器：工具栏按钮 / 视口上限 / 内容渲染 / 拖边 / Esc / 遮罩 / 关闭按钮。
  *
  * 四个必须照做的注意点（踩过）：
  * - 同一 leaf 里源码视图与预览视图并存，querySelector 会先命中隐藏副本，必须筛可见元素。
@@ -9,11 +9,13 @@
  * - 页面内的 helper 必须在页面里赋值，表达式里不能引用 Node 侧变量。
  */
 import { openNote, reveal } from "../lib/obsidian.mjs";
-import { waitFor } from "../lib/dom.mjs";
+import { clickElement, pressKey, waitFor } from "../lib/dom.mjs";
 
 export const slug = "viewer";
 export const name = "展开查看器";
-export const items = "点文件名打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / Esc / 遮罩 / 关闭按钮 / 双击外框";
+export const items = "工具栏按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开";
+
+const EXPAND_BUTTON = `window.__hf.pick('.html-frame-actions button[aria-label="展开查看"], .html-frame-actions button[aria-label="Expand"]')`;
 
 const HELPERS = `(() => {
   window.__hf = {
@@ -52,15 +54,13 @@ export async function run(context) {
 		label: "可见卡片出现",
 	});
 
-	const openViaFilename = () =>
-		page.ev(`(() => {
-      window.__hf.lightToolbar();
-      window.__hf.pick('.html-frame-filename').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      return true;
-    })()`);
+	const openViaButton = async () => {
+		await page.ev("window.__hf.lightToolbar()");
+		await clickElement(page, EXPAND_BUTTON, "left", "展开查看按钮");
+	};
 
-	// 1 + 2. 点文件名打开，尺寸不超过 92% x 88% 视口
-	await openViaFilename();
+	// 1 + 2. 点击展开按钮，尺寸不超过 92% x 88% 视口
+	await openViaButton();
 	const opened = await waitFor(() => page.ev(`window.__hf.modal()`), {
 		timeout: 10000,
 		label: "查看器打开",
@@ -157,7 +157,7 @@ export async function run(context) {
 	check("Esc 能关闭查看器", !(await page.ev(`!!window.__hf.modal()`)));
 
 	// 7. 点遮罩关闭（真实遮罩是 container 内的 .modal-bg 兄弟节点）
-	await openViaFilename();
+	await openViaButton();
 	await waitFor(() => page.ev(`!!window.__hf.modal()`), { timeout: 10000, label: "再次打开" });
 	await page.ev(`(() => {
     const c = window.__hf.pick('.html-frame-modal-container');
@@ -169,22 +169,53 @@ export async function run(context) {
 	await new Promise((resolve) => setTimeout(resolve, 500));
 	check("点遮罩能关闭", !(await page.ev(`!!window.__hf.modal()`)));
 
-	// 8. 关闭按钮
-	await openViaFilename();
+	// 8. 键盘激活展开按钮，再用关闭按钮退出。
+	const focused = await page.ev(`(() => {
+		const button = ${EXPAND_BUTTON};
+		button.focus();
+		const toolbar = button.closest(".html-frame-toolbar");
+		toolbar.style.removeProperty("opacity");
+		toolbar.style.removeProperty("pointer-events");
+		return document.activeElement === button && getComputedStyle(toolbar).pointerEvents === "auto";
+	})()`);
+	check("展开按钮聚焦时工具条可交互", focused);
+	await pressKey(page, " ", "Space", 32);
 	await waitFor(() => page.ev(`!!window.__hf.modal()`), { timeout: 10000, label: "第三次打开" });
 	await page.ev(`(() => { window.__hf.pick('.html-frame-modal-close').click(); return true; })()`);
 	await new Promise((resolve) => setTimeout(resolve, 500));
 	check("关闭按钮能关闭", !(await page.ev(`!!window.__hf.modal()`)));
 
-	// 9. 双击卡片外框
-	await page.ev(`(() => {
-    window.__hf.lightToolbar();
-    window.__hf.pick('.html-frame-card').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 20, clientY: 20 }));
-    return true;
-  })()`);
-	const dblOpened = await waitFor(() => page.ev(`window.__hf.modal()`), {
-		timeout: 8000,
-		label: "双击展开",
-	});
-	check("双击卡片外框能打开", !!dblOpened, `${dblOpened.w}x${dblOpened.h}`);
+	// 9. 被动区域用箭头光标，单击、双击均不打开浮层。
+	for (const mode of ["source", "preview"]) {
+		await openNote(page, "notes/viewer.md", mode);
+		await waitFor(() => page.ev("!!window.__hf.pick('.html-frame-card iframe')"), { label: "可见卡片出现" });
+		const cursors = await page.ev(`(() => {
+			const card = window.__hf.pick(".html-frame-card");
+			const widget = card.closest(".html-frame-guarded");
+			return {
+				frame: getComputedStyle(card).cursor,
+				title: getComputedStyle(card.querySelector(".html-frame-filename")).cursor,
+				toolbar: getComputedStyle(card.querySelector(".html-frame-toolbar")).cursor,
+				button: getComputedStyle(${EXPAND_BUTTON}).cursor,
+				widget: widget && getComputedStyle(widget).cursor,
+			};
+		})()`);
+		check(
+			`${mode} 中被动区域显示普通光标`,
+			[cursors.frame, cursors.title, cursors.toolbar].every((cursor) => cursor === "default") &&
+			(mode !== "source" || cursors.widget === "default"),
+			JSON.stringify(cursors),
+		);
+		check(`${mode} 中展开按钮显示手形光标`, cursors.button === "pointer", cursors.button);
+		for (const selector of [".html-frame-filename", ".html-frame-toolbar", ".html-frame-card"]) {
+			for (const gesture of ["click", "dblclick"]) {
+				const opened = await page.ev(`(() => {
+					const el = window.__hf.pick(${JSON.stringify(selector)});
+					el.dispatchEvent(new MouseEvent(${JSON.stringify(gesture)}, { bubbles: true }));
+					return !!window.__hf.modal();
+				})()`);
+				check(`${mode} 中 ${selector} 的 ${gesture} 不展开`, !opened);
+			}
+		}
+	}
 }
