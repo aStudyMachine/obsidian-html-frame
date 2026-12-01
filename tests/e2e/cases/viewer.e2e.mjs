@@ -9,13 +9,15 @@
  * - 页面内的 helper 必须在页面里赋值，表达式里不能引用 Node 侧变量。
  */
 import { openNote, reveal } from "../lib/obsidian.mjs";
-import { clickElement, pressKey, waitFor } from "../lib/dom.mjs";
+import { clickElement, pressKey, visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
 export const slug = "viewer";
 export const name = "展开查看器";
 export const items = "工具栏按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开";
 
-const EXPAND_BUTTON = `window.__hf.pick('.html-frame-actions button[aria-label="展开查看"], .html-frame-actions button[aria-label="Expand"]')`;
+const EXPAND_BUTTON = `${visibleInActiveLeaf('.html-frame-actions button:is([aria-label="展开查看"], [aria-label="Expand"])')}[0]`;
+const CARD = `${visibleInActiveLeaf(".html-frame-card")}[0]`;
+const CARD_IFRAME = `${visibleInActiveLeaf(".html-frame-card iframe")}[0]`;
 
 const HELPERS = `(() => {
   window.__hf = {
@@ -27,7 +29,7 @@ const HELPERS = `(() => {
       return { w: Math.round(r.width), h: Math.round(r.height) };
     },
     lightToolbar: () => {
-      const bar = window.__hf.pick('.html-frame-toolbar');
+      const bar = ${visibleInActiveLeaf(".html-frame-toolbar")}[0];
       if (!bar) return false;
       bar.style.opacity = '1';
       bar.style.pointerEvents = 'auto';
@@ -49,7 +51,7 @@ export async function run(context) {
 	await reveal(page);
 	await openNote(page, "notes/viewer.md", "preview");
 	await waitFor(() => page.ev(HELPERS), { timeout: 15000, label: "注入 helper" });
-	await waitFor(() => page.ev(`!!window.__hf.pick('.html-frame-card iframe')`), {
+	await waitFor(() => page.ev(`!!${CARD_IFRAME}`), {
 		timeout: 20000,
 		label: "可见卡片出现",
 	});
@@ -188,9 +190,9 @@ export async function run(context) {
 	// 9. 被动区域用箭头光标，单击、双击均不打开浮层。
 	for (const mode of ["source", "preview"]) {
 		await openNote(page, "notes/viewer.md", mode);
-		await waitFor(() => page.ev("!!window.__hf.pick('.html-frame-card iframe')"), { label: "可见卡片出现" });
+		await waitFor(() => page.ev(`!!${CARD_IFRAME}`), { label: "可见卡片出现" });
 		const cursors = await page.ev(`(() => {
-			const card = window.__hf.pick(".html-frame-card");
+			const card = ${CARD};
 			const widget = card.closest(".html-frame-guarded");
 			return {
 				frame: getComputedStyle(card).cursor,
@@ -210,7 +212,7 @@ export async function run(context) {
 		for (const selector of [".html-frame-filename", ".html-frame-toolbar", ".html-frame-card"]) {
 			for (const gesture of ["click", "dblclick"]) {
 				const opened = await page.ev(`(() => {
-					const el = window.__hf.pick(${JSON.stringify(selector)});
+					const el = ${visibleInActiveLeaf(selector)}[0];
 					el.dispatchEvent(new MouseEvent(${JSON.stringify(gesture)}, { bubbles: true }));
 					return !!window.__hf.modal();
 				})()`);

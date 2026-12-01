@@ -5,17 +5,12 @@
  * 同时验证原生尺寸 token `|640x480` 在两条路径都生效、以及降级卡片。
  */
 import { openNote } from "../lib/obsidian.mjs";
-import { waitFor } from "../lib/dom.mjs";
+import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
-// 同一个 leaf 里源码视图与预览视图并存，切换模式只改 display。
-// 只取真正参与布局的元素，否则会量到被隐藏的那一半。
-const ACTIVE = `(() => window.app.workspace.activeLeaf?.view?.containerEl ?? document)()`;
-const VISIBLE = (selector) =>
-	`[...(${ACTIVE}).querySelectorAll('${selector}')].filter((el) => el.getClientRects().length > 0)`;
-const HOST = VISIBLE(".html-frame-host");
-const CARD = VISIBLE(".html-frame-card");
-const CARD_IFRAME = VISIBLE(".html-frame-card iframe");
-const DEGRADED = VISIBLE(".html-frame-degraded");
+const HOST = visibleInActiveLeaf(".html-frame-host");
+const CARD = visibleInActiveLeaf(".html-frame-card");
+const CARD_IFRAME = visibleInActiveLeaf(".html-frame-card iframe");
+const DEGRADED = visibleInActiveLeaf(".html-frame-degraded");
 
 export const slug = "live-preview";
 export const name = "实时预览接管与尺寸 token";

@@ -8,14 +8,15 @@
  * embed.md 写死了 height: 700px，改内容高度也不会变，断言「变大」永远失败。
  */
 import { openNote, reveal } from "../lib/obsidian.mjs";
-import { waitFor } from "../lib/dom.mjs";
+import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
 export const slug = "events";
 export const name = "文件变更联动";
 export const items = "手动与自动刷新期间保持内容和高度 / 删除降级 / 恢复回正常";
 
-const VISIBLE = `[...window.app.workspace.activeLeaf.view.containerEl.querySelectorAll('%s')].filter((el) => el.getClientRects().length > 0)`;
-const CARD = VISIBLE.replace("%s", ".html-frame-card");
+const CARD = visibleInActiveLeaf(".html-frame-card");
+const CARD_IFRAME = visibleInActiveLeaf(".html-frame-card iframe");
+const DEGRADED = visibleInActiveLeaf(".html-frame-degraded");
 
 /** 暂停 HTML 读取，跨两次动画帧检查旧内容和卡片高度。 */
 async function checkRefresh(page, trigger, label) {
@@ -90,7 +91,7 @@ export async function run(context) {
 		await vault.modify(file, text.replace("</body>", '<h2 id="after-modify">已改</h2></body>'));
 	}, "文件变更自动刷新");
 	await waitFor(() => page.ev(`(() => {
-    const frame = ${VISIBLE.replace("%s", ".html-frame-card iframe")}[0];
+    const frame = ${CARD_IFRAME}[0];
     return !!frame?.contentDocument?.getElementById('after-modify');
   })()`), { timeout: 20000, label: "改文件后卡片内容更新" });
 
@@ -100,12 +101,12 @@ export async function run(context) {
     await window.app.vault.delete(file);
     return true;
   })()`);
-	await waitFor(() => page.ev(`(${VISIBLE.replace("%s", ".html-frame-degraded")}).length > 0`), {
+	await waitFor(() => page.ev(`${DEGRADED}.length > 0`), {
 		timeout: 20000,
 		label: "删除后出现降级卡片",
 	});
 	const degradedText = await page.ev(`(() => {
-    const el = ${VISIBLE.replace("%s", ".html-frame-degraded")}[0];
+    const el = ${DEGRADED}[0];
     return el ? el.textContent : null;
   })()`);
 	if (!degradedText || !degradedText.includes("plain.html")) {
@@ -118,12 +119,12 @@ export async function run(context) {
     return true;
   })()`);
 	await waitFor(() => page.ev(`(() => {
-    const frame = ${VISIBLE.replace("%s", ".html-frame-card iframe")}[0];
+    const frame = ${CARD_IFRAME}[0];
     return frame && frame.contentDocument?.querySelector('h1')?.textContent === 'Restored';
   })()`), { timeout: 20000, label: "恢复后卡片回到正常态" });
 	const restored = await page.ev(`(() => {
-    const card = ${VISIBLE.replace("%s", ".html-frame-card")}[0];
-    const degraded = ${VISIBLE.replace("%s", ".html-frame-degraded")};
+    const card = ${CARD}[0];
+    const degraded = ${DEGRADED};
     return { ready: !!card, degraded: degraded.length };
   })()`);
 	if (restored.degraded !== 0) throw new Error("恢复后降级卡片没撤掉");

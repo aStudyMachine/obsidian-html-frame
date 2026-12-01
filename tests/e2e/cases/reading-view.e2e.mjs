@@ -3,16 +3,10 @@
  * 渐变没被改坏、高度撑开（不是默认几百像素）、外部链接带 target=_blank。
  */
 import { openNote } from "../lib/obsidian.mjs";
-import { waitFor } from "../lib/dom.mjs";
+import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
-// 只查当前活动 leaf：openNote 每次开新标签，旧标签的卡片会留在 DOM 里干扰断言。
-// 同一个 leaf 里源码视图与预览视图并存，切换模式只改 display。
-// 只取真正参与布局的元素，否则会量到被隐藏的那一半（高度恒为 0）。
-const PICK = (selector) =>
-	`[...((() => window.app.workspace.activeLeaf?.view?.containerEl ?? document)()).querySelectorAll('${selector}')]` +
-	`.filter((el) => el.getClientRects().length > 0)`;
-const CARD = PICK(".html-frame-card");
-const CARD_IFRAME = PICK(".html-frame-card iframe");
+const CARD = visibleInActiveLeaf(".html-frame-card");
+const CARD_IFRAME = visibleInActiveLeaf(".html-frame-card iframe");
 
 export const slug = "reading-view";
 export const name = "阅读视图渲染与样式内联";

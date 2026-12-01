@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { openNote, reveal } from "../lib/obsidian.mjs";
-import { waitFor } from "../lib/dom.mjs";
+import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
 export const slug = "card-size";
 export const name = "单卡片尺寸";
@@ -9,7 +9,9 @@ export const items = "数值与单位 / 旧尺寸保留 / 重复嵌入独立设�
 const NOTE = "notes/card-size.md";
 const FORM = ".html-frame-size-form";
 const FILE = `app.vault.getFileByPath(${JSON.stringify(NOTE)})`;
-const CARDS = "[...document.querySelectorAll('.html-frame-card')].filter(card => card.offsetWidth)";
+const CARDS = visibleInActiveLeaf(".html-frame-card");
+const HOSTS = visibleInActiveLeaf(".html-frame-host");
+const TABLE_ROWS = visibleInActiveLeaf(".markdown-reading-view table tbody tr");
 const BUTTON = 'button:is([aria-label="调整尺寸"], [aria-label="Adjust size"])';
 
 async function openSize(page, index) {
@@ -104,7 +106,7 @@ export async function run({ page }) {
 	await waitForSource(page, readingChanged);
 
 	await openNote(page, NOTE, "source");
-	await waitFor(() => page.ev("(" + CARDS + ").length === 4 && document.querySelectorAll('.html-frame-host').length >= 4"),
+	await waitFor(() => page.ev(`${CARDS}.length === 4 && ${HOSTS}.length >= 4`),
 		{ label: "实时预览四张卡片可见" });
 	await waitFor(() => page.ev(`app.workspace.activeLeaf.view.editor.getValue() === ${JSON.stringify(readingChanged)}`),
 		{ label: "实时预览已同步阅读视图的尺寸修改" });
@@ -184,8 +186,7 @@ export async function run({ page }) {
 	})()`);
 	await formClick(page, 'button[type="submit"]');
 	await waitForSource(page, resizedTable.replace("width: 24rem", "width: 100%"));
-	assert.deepEqual(await page.ev("[...document.querySelectorAll('.markdown-reading-view table tbody tr')]"
-		+ ".filter(row => row.offsetWidth).map(row => [...row.cells].slice(1).map(cell => cell.textContent.trim()))"),
+	assert.deepEqual(await page.ev(`${TABLE_ROWS}.map(row => [...row.cells].slice(1).map(cell => cell.textContent.trim()))`),
 		[["第一行"], ["第二行"]]);
 
 	const footnotes = "先引用 B[^b]，再引用 A[^a]。\n\n[^a]: A ![[plain.html]]\n[^b]: B ![[plain.html]]\n";

@@ -1,5 +1,11 @@
 import { sleep } from "./cdp.mjs";
 
+/** 生成 CDP 表达式，只选当前标签页中参与布局的元素，跳过宿主保留的隐藏副本。 */
+export function visibleInActiveLeaf(selector) {
+  return `[...(window.app.workspace.activeLeaf?.view?.containerEl?.querySelectorAll(${JSON.stringify(selector)}) ?? [])]
+    .filter((element) => element.getClientRects().length > 0)`;
+}
+
 export async function waitFor(probe, { timeout = 8000, interval = 100, label = "条件" } = {}) {
   const started = Date.now();
   const deadline = started + timeout;
