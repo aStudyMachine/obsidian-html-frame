@@ -41,7 +41,7 @@ jobs:
         run: |
           npm ci
           npm run check
-      - name: Package and verify checksums
+      - name: Check release notes and package artifacts
         id: package
         env:
           DRY_RUN: ${{ inputs.dry_run }}
@@ -51,6 +51,11 @@ jobs:
           version=$(node -p "require('./manifest.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$version" = "$(node -p "require('./package.json').version")"
+          notes="docs/release-notes/$version.md"
+          if [[ ! -f "$notes" ]] || ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error file=$notes::Release notes for $version are missing or blank."
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/html-frame-release"
           cp main.js manifest.json styles.css "$RUNNER_TEMP/html-frame-release/"
           digest=$(node scripts/release-checksums.mjs "$RUNNER_TEMP/html-frame-release" "$RUNNER_TEMP/html-frame-release/checksums.json")
@@ -120,5 +125,6 @@ jobs:
             git push origin "refs/tags/$VERSION"
           fi
 
-          gh release create "$VERSION" --verify-tag --title "HTML Frame $VERSION" --generate-notes \
+          gh release create "$VERSION" --verify-tag --title "HTML Frame $VERSION" \
+            --notes-file "docs/release-notes/$VERSION.md" \
             "$RELEASE_DIR/main.js" "$RELEASE_DIR/manifest.json" "$RELEASE_DIR/styles.css"
