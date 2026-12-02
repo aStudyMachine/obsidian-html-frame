@@ -37,7 +37,7 @@ async function checkLayout(page, width, theme) {
 			panelWidth: panel.clientWidth,
 			panelScroll: panel.scrollWidth,
 			outside: outside.map((el) => el.getAttribute('aria-label') || el.textContent),
-			rowDirection: getComputedStyle(panel.querySelector('.setting-item')).flexDirection,
+			rowDirection: getComputedStyle(panel.querySelector('.setting-item:has(select)')).flexDirection,
 		};
 	})()`);
 	assert.equal(metrics.width, width);

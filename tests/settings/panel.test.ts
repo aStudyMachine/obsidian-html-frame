@@ -150,6 +150,6 @@ describe("设置页：移动端可用（故事 55）", () => {
 		Platform.isMobileApp = true;
 
 		const { containerEl } = makeTab();
-		expect(containerEl.querySelector("h2")?.textContent).toBe(t("settings.heading"));
+		expect(containerEl.querySelector(".setting-item-heading .setting-item-name")?.textContent).toBe(t("settings.heading"));
 	});
 });

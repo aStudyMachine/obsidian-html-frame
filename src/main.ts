@@ -1,4 +1,4 @@
-import { App, Notice, Plugin, TFile } from "obsidian";
+import { Notice, Plugin, TFile } from "obsidian";
 import { createLivePreviewExtension } from "./live/view-plugin";
 import { HOST_CLASS, registerReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
