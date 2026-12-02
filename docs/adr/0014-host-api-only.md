@@ -36,6 +36,14 @@ try {
 
 **守卫脚本**：`npm run guard`（`scripts/guard.mjs`）扫 `src/**/*.ts`，命中静态导入 `node:*` / `electron` / `fs` / `path` / `os` / `child_process` 就退出码 1；`window.require("electron")` 与 `w.require("electron")` 在允许列表里。`npm run check` = guard + build + test。
 
+## Agent Skill 安装
+
+构建时把仓库中的维护 Skill 和指令块作为文本打包进 `main.js`。安装使用当前库的公开 `Vault.adapter` 读写隐藏的 `.agents` 目录。安装路径应使用库内普通目录和文件，公开适配器无法可靠识别指向库外的文件系统链接。新文件先写入并校验同目录的暂存文件，再通过拒绝覆盖目标的 `DataAdapter.copy` 创建。
+
+插件可更新带有管理标记的 Skill，也接管内容与当前仓库源文件一致的手工副本。库根 `AGENTS.md` 由用户选择写入，已有标记块保持原样。Skill 先写入，指令写入失败时可重新预览并重试。
+
+更新已有文件时先校验原文备份，再在 `DataAdapter.process` 中核对原文是否与预览一致。宿主开始写入后发生错误时保留备份并显示路径，供用户恢复。
+
 ## 为什么不用 `requestUrl`
 
 ADR-0004 将嵌入目标限定为库内 HTML 文件。文件本身可引用外部资源，已有样式表读取走浏览器的 `fetch` 和 CORS 策略。`requestUrl` 可以绕过 CORS，HTML Frame 的渲染路径无需使用它。参见[网络访问说明](../../README.zh-CN.md#网络访问)。

@@ -2,6 +2,7 @@ import { App, getLanguage, PluginSettingTab, Setting, type ToggleComponent } fro
 import type HtmlFramePlugin from "./main";
 import { applyCardAppearance } from "./render/appearance";
 import { hasKey, t, resolveLanguage, setLanguage, type Lang } from "./i18n";
+import { AgentSkillModal } from "./view/agent-skill";
 
 export interface HtmlFrameSettings {
 	/** 卡片高度上限，CSS 长度。超出内部滚动。 */
@@ -159,6 +160,13 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		});
 
 		this.addAdvanced(panel);
+		new Setting(panel)
+			.setName(t("agentSkill.title"))
+			.setDesc(t("agentSkill.description"))
+			.addButton((button) => {
+				button.setButtonText(t("agentSkill.open"));
+				button.onClick(() => new AgentSkillModal(this.app).open());
+			});
 	}
 
 	private async save(refresh = true): Promise<void> {

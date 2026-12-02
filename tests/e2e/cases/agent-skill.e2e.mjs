@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { access, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { waitFor } from "../lib/dom.mjs";
+import { reveal } from "../lib/obsidian.mjs";
+
+export const slug = "agent-skill";
+export const name = "Agent Skill 安装";
+export const items = "预览取消 / 独立安装 / 可选库根指令 / 更新保留自定义";
+
+const form = "document.querySelector('.html-frame-agent-skill')";
+const checkbox = `${form}?.querySelector('input[type=checkbox]')`;
+const install = `${form}?.querySelector('button[type=submit]')`;
+
+async function openPreview(page) {
+	await page.ev(`[...document.querySelectorAll('.html-frame-settings button')].find(
+		(button) => ['预览安装', 'Preview install'].includes(button.textContent)
+	).click()`);
+	await waitFor(() => page.ev(`${install}?.disabled === false`), { label: "安装预览就绪" });
+}
+
+async function includeInstructions(page) {
+	await page.ev(`${checkbox}.click()`);
+	await waitFor(() => page.ev(`${install}?.disabled === false`), { label: "库根指令预览就绪" });
+	return page.ev(`${form}.querySelector('pre[aria-label="AGENTS.md"]:not([hidden])')?.textContent`);
+}
+
+async function confirm(page) {
+	await page.ev(`${install}.click()`);
+	await waitFor(() => page.ev(`!${form} || ${form}.querySelector('[role=alert]').textContent`), { label: "安装结束" });
+	assert.equal(await page.ev(`${form}?.querySelector('[role=alert]').textContent ?? null`), null);
+}
+
+export async function run({ page, vault }) {
+	await reveal(page);
+	await page.ev(`(() => {
+		const settings = window.app.setting;
+		if (settings.shouldUsePopout) settings.shouldUsePopout = () => false;
+		settings.open();
+		settings.openTabById('html-frame');
+	})()`);
+	await waitFor(() => page.ev("!!document.querySelector('.html-frame-settings button')"), { label: "HTML Frame 设置打开" });
+
+	const skill = path.join(vault, ".agents", "skills", "html-frame-maintenance", "SKILL.md");
+	const instructions = path.join(vault, "AGENTS.md");
+	await openPreview(page);
+	assert.equal(await page.ev(`${checkbox}.checked`), false);
+	const skillPreview = await page.ev(`${form}.querySelector('pre').textContent`);
+	assert.match(skillPreview, /^---\nname: html-frame-maintenance\n/);
+	assert.match(await includeInstructions(page), /html-frame-maintenance:start/);
+	await page.ev(`${form}.querySelector('button[type=button]').click()`);
+	await waitFor(() => page.ev(`!${form}`), { label: "预览已取消" });
+	await assert.rejects(access(path.join(vault, ".agents")), { code: "ENOENT" });
+	await assert.rejects(access(instructions), { code: "ENOENT" });
+
+	await openPreview(page);
+	await confirm(page);
+	assert.equal(await readFile(skill, "utf8"), skillPreview);
+	await assert.rejects(access(instructions), { code: "ENOENT" });
+
+	const existing = "# 现有库规则\r\n\r\n请保留这些内容。\r\n";
+	await writeFile(instructions, existing, "utf8");
+	await openPreview(page);
+	const block = await includeInstructions(page);
+	assert.match(block, /\.agents\/skills\/html-frame-maintenance\/SKILL\.md/);
+	await confirm(page);
+	assert.equal(await readFile(instructions, "utf8"), existing + "\r\n" + block.replace(/\n/g, "\r\n") + "\r\n");
+
+	const customized = existing + "\r\n" + block.replace("Read the", "Always read the") + "\r\n";
+	await writeFile(instructions, customized, "utf8");
+	await writeFile(skill, skillPreview.replace("Maintain HTML Frame Cards", "Old title"), "utf8");
+	await openPreview(page);
+	assert.match(await includeInstructions(page), /Always read the/);
+	await confirm(page);
+	assert.equal(await readFile(skill, "utf8"), skillPreview);
+	assert.equal(await readFile(instructions, "utf8"), customized);
+}

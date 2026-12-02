@@ -231,6 +231,10 @@
 
 卡片边框已铺满时，进入 iframe 检查 HTML 自己的 `max-width`、外边距和内边距。分别量卡片和内页内容的边界，按留白出现的位置追查。
 
+### 2.8 表单按钮的 `type` 要放在 `createEl` 的 `attr` 中
+
+Obsidian 的 `createEl` 会把顶层 `type` 用于 `input` 和 `style` 元素。给按钮传 `attr: { type: "button" }` 或 `attr: { type: "submit" }`，确保取消按钮不会触发表单提交，也让 [安装 E2E](../tests/e2e/cases/agent-skill.e2e.mjs) 按实际属性定位按钮。
+
 ## 3. 测试环境
 
 ### 3.1 jsdom 的 `contentWindow` 不要覆盖

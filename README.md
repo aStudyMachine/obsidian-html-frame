@@ -70,7 +70,11 @@ Advanced settings cover minimum card height, lazy loading, a file size limit, an
 
 ## Work with an agent
 
-Copy the [maintenance skill](skills/html-frame-maintenance/SKILL.md) into the target vault at `.agents/skills/html-frame-maintenance/SKILL.md`. Add the [instruction snippet](skills/html-frame-maintenance/AGENTS.snippet.md), including its boundary markers, to the vault's root `AGENTS.md`. On updates, replace the marked section with the latest snippet.
+In **Settings → HTML Frame**, find **Install or update Agent Skill** and click **Preview install**. Review the vault, destination, and contents, then click **Install or update**. The plugin installs the skill at `.agents/skills/html-frame-maintenance/SKILL.md` and replaces the managed skill with the previewed contents on updates.
+
+Optionally add an instruction linking to the skill in the vault's root `AGENTS.md`. The installer preserves any existing marked HTML Frame block and the rest of the file.
+
+For manual installation, use the [maintenance skill](skills/html-frame-maintenance/SKILL.md) and the [instruction snippet](skills/html-frame-maintenance/AGENTS.snippet.md) with its boundary markers. If you already have an unmarked HTML Frame section, add the markers around it before installing to avoid a duplicate.
 
 ## Development
 

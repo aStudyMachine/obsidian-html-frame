@@ -71,6 +71,49 @@ const TEXT: Record<string, Entry> = {
 	"settings.custom": { zh: "自定义", en: "Custom" },
 	"settings.custom.name": { zh: "自定义{name}", en: "Custom {name}" },
 	"settings.advanced": { zh: "进阶设置", en: "Advanced settings" },
+	"agentSkill.title": { zh: "安装或更新 Agent Skill", en: "Install or update Agent Skill" },
+	"agentSkill.description": {
+		zh: "将 HTML Frame 维护 Skill 安装到当前库，供 Agent 编辑和排查本地 HTML 嵌入。",
+		en: "Install the HTML Frame maintenance skill in this vault so agents can edit and troubleshoot local HTML embeds.",
+	},
+	"agentSkill.open": { zh: "预览安装", en: "Preview install" },
+	"agentSkill.target": { zh: "目标库：{vault}", en: "Destination vault: {vault}" },
+	"agentSkill.includeInstructions": {
+		zh: "在库根 {path} 中加入 Skill 指令（保留已有标记块）",
+		en: "Add a skill instruction to the vault’s root {path} (preserve any existing marked block)",
+	},
+	"agentSkill.confirm": { zh: "安装或更新", en: "Install or update" },
+	"agentSkill.done": { zh: "HTML Frame 维护 Skill 已就绪。", en: "The HTML Frame maintenance skill is ready." },
+	"agentSkill.doneWithInstructions": {
+		zh: "HTML Frame 维护 Skill 和库根指令已就绪。",
+		en: "The HTML Frame maintenance skill and vault instructions are ready.",
+	},
+	"agentSkill.skillConflict": {
+		zh: "{skill} 或它的父路径已被其他内容占用。请检查路径后重新预览。",
+		en: "{skill} or one of its parent paths is occupied by other content. Check the path and reopen the preview.",
+	},
+	"agentSkill.instructionsConflict": {
+		zh: "{instructions} 的路径或 HTML Frame 起止标记有冲突。请修正后重新预览，也可取消勾选后仅安装 Skill。",
+		en: "The {instructions} path or its HTML Frame markers are invalid. Fix them and reopen the preview, or uncheck the option to install only the skill.",
+	},
+	"agentSkill.stale": {
+		zh: "目标文件已变化。请重新预览后再安装。",
+		en: "A destination file changed. Reopen the preview before installing.",
+	},
+	"agentSkill.busy": { zh: "当前库正在安装 Skill。", en: "A skill installation is already running in this vault." },
+	"agentSkill.readFailed": { zh: "读取目标文件失败。", en: "Could not read the destination files." },
+	"agentSkill.writeFailed": {
+		zh: "安装 Skill 失败。请检查目标路径后重新预览。",
+		en: "Could not install the skill. Check the destination path and reopen the preview.",
+	},
+	"agentSkill.instructionsFailed": {
+		zh: "Skill 已就绪，写入 {instructions} 失败。请检查该文件后重新预览。",
+		en: "The skill is ready. Writing {instructions} failed. Check the file and reopen the preview.",
+	},
+	"agentSkill.recovery": {
+		zh: "原文备份：{path}",
+		en: "Original file backup: {path}",
+	},
 	"settings.maxHeight.name": { zh: "卡片高度上限", en: "Max card height" },
 	"settings.maxHeight.desc": {
 		zh: "内容超过这个高度时，可以在卡片内滚动。",

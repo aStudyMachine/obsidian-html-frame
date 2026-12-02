@@ -133,10 +133,11 @@ HTML Frame 没有遥测或自有服务器。渲染时，如果嵌入文件引用
 
 ## 让 Agent 维护知识库
 
-1. 把 [HTML Frame 维护 Skill](skills/html-frame-maintenance/SKILL.md) 复制到目标库的 `.agents/skills/html-frame-maintenance/SKILL.md`。
-2. 把 [HTML Frame 指令块](skills/html-frame-maintenance/AGENTS.snippet.md) 连同起止标记合入库根 `AGENTS.md`。已有旧版 HTML Frame 小节时，用指令块替换该小节。
+打开 **设置 → HTML Frame**，在 **安装或更新 Agent Skill** 一栏点击 **预览安装**。确认当前库、目标路径和内容后，点击 **安装或更新**。插件会把 Skill 安装到 `.agents/skills/html-frame-maintenance/SKILL.md`，更新时用预览内容替换插件管理的 Skill。
 
-更新时从仓库复制这两个源文件的内容。库根 `AGENTS.md` 中只替换 `html-frame-maintenance:start` 和 `html-frame-maintenance:end` 标记之间的区块（含标记）。
+可勾选在库根 `AGENTS.md` 添加引用该 Skill 的指令。已有 HTML Frame 标记块时会保留原文，其他内容也会原样保留。
+
+也可以手动复制 [维护 Skill](skills/html-frame-maintenance/SKILL.md) 和带起止标记的 [指令块](skills/html-frame-maintenance/AGENTS.snippet.md)。如果之前手动添加过没有标记的 HTML Frame 小节，可以先给它补上起止标记，避免安装时再追加一段。
 
 ## 开发
 
