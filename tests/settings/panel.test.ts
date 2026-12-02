@@ -143,13 +143,13 @@ describe("设置页：预设与已有自定义值", () => {
 });
 
 describe("设置页：移动端可用（故事 55）", () => {
-	it("移动端渲染设置页不抛错，标题存在", () => {
+	it("移动端渲染设置页不抛错，可选择高度预设", () => {
 		Platform.isDesktop = false;
 		Platform.isMobile = true;
 		Platform.isDesktopApp = false;
 		Platform.isMobileApp = true;
 
 		const { containerEl } = makeTab();
-		expect(containerEl.querySelector(".setting-item-heading .setting-item-name")?.textContent).toBe(t("settings.heading"));
+		expect(containerEl.querySelector(`select[aria-label="${t("settings.maxHeight.name")}"] option[value="45vh"]`)).not.toBeNull();
 	});
 });

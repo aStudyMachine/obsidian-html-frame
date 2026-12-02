@@ -24,7 +24,7 @@
 
 ## 安装
 
-HTML Frame 适用于**桌面版 Obsidian 1.15.0 及以上**。在 Obsidian 打开 **设置 → 第三方插件 → 浏览**，搜索 **HTML Frame**，安装后启用。
+HTML Frame 适用于**桌面版 Obsidian 1.15.0 及以上**。上架社区目录后，可在 **设置 → 第三方插件 → 浏览** 搜索 **HTML Frame**，安装后启用。
 
 手动安装时，从 [GitHub Releases](https://github.com/aStudyMachine/obsidian-html-frame/releases) 下载以下三个文件：
 

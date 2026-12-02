@@ -150,21 +150,13 @@ export class PluginSettingTab {}
 export class Setting {
 	settingEl: HTMLElement;
 	controlEl: HTMLElement;
-	private nameEl: HTMLElement;
 
 	constructor(containerEl: HTMLElement) {
 		this.settingEl = containerEl.createDiv({ cls: "setting-item" });
-		this.nameEl = this.settingEl.createDiv({ cls: "setting-item-info" }).createDiv({ cls: "setting-item-name" });
 		this.controlEl = this.settingEl.createDiv({ cls: "setting-item-control" });
 	}
 
-	setName(name: string): this {
-		this.nameEl.textContent = name;
-		return this;
-	}
-
-	setHeading(): this {
-		this.settingEl.classList.add("setting-item-heading");
+	setName(_name: string): this {
 		return this;
 	}
 

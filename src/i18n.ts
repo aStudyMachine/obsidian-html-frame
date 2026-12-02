@@ -68,7 +68,6 @@ const TEXT: Record<string, Entry> = {
 },
 
 	// 设置页
-	"settings.heading": { zh: "HTML Frame 设置", en: "HTML Frame settings" },
 	"settings.custom": { zh: "自定义", en: "Custom" },
 	"settings.custom.name": { zh: "自定义{name}", en: "Custom {name}" },
 	"settings.advanced": { zh: "进阶设置", en: "Advanced settings" },

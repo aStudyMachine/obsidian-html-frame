@@ -349,4 +349,4 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **现象**：首次提交的本地 ESLint 预检没有报错，门户将设置页手写标题判为 Error，并将 README 语种列为警告。
 
-**对策**：设置页标题使用 `Setting.setHeading()`，默认 README 使用英文。首次创建草稿条目后，可从管理页用 `Review branch` 验收修复提交，确认通过后发布新版本，再等待正式构建验证。
+**对策**：按 [Obsidian 设置页规范](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/User%20interface/Settings.md#no-top-level-heading)省略重复插件名的顶层标题。需要分组标题时使用设置组件。默认 README 使用英文。首次创建草稿条目后，可从管理页用 `Review branch` 验收修复提交，确认通过后发布新版本，再等待正式构建验证。

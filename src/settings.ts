@@ -122,7 +122,6 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 	display(): void {
 		this.containerEl.empty();
 		const panel = this.containerEl.createDiv({ cls: "html-frame-settings" });
-		new Setting(panel).setName(t("settings.heading")).setHeading();
 
 		const settings = this.plugin.settings;
 		this.addPreset(panel, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {

@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-- Use Obsidian's standard heading component on the settings page.
+- Remove the duplicate title from the settings page.
 - Provide separate English and Simplified Chinese documentation with installation and usage instructions.
 
 ## 0.1.0

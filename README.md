@@ -17,7 +17,7 @@ Embed HTML files from your vault as framed cards in Obsidian's Reading view and 
 
 HTML Frame requires **Obsidian 1.15.0 or later on desktop**.
 
-In Obsidian, open **Settings → Community plugins → Browse**, search for **HTML Frame**, and choose **Install**, then **Enable**.
+Once HTML Frame is listed in the community directory, open **Settings → Community plugins → Browse**, search for **HTML Frame**, and choose **Install**, then **Enable**.
 
 For manual installation, download `main.js`, `manifest.json`, and `styles.css` from [GitHub Releases](https://github.com/aStudyMachine/obsidian-html-frame/releases), place them in `<your-vault>/.obsidian/plugins/html-frame/`, and enable the plugin in **Settings → Community plugins**.
 
