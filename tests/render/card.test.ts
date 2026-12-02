@@ -492,7 +492,7 @@ describe("matches", () => {
 	});
 });
 
-describe("平台差异：移动端不出现点了没反应的按钮（故事 55）", () => {
+describe("平台能力分支：模拟非桌面宿主", () => {
 	it("桌面端工具条有「在浏览器中打开」", async () => {
 		const { card } = makeCard();
 		await flush(card);
@@ -502,7 +502,7 @@ describe("平台差异：移动端不出现点了没反应的按钮（故事 55�
 		expect(buttons).toContain("external-link");
 	});
 
-	it("移动端工具条没有「在浏览器中打开」", async () => {
+	it("非桌面宿主不显示「在浏览器中打开」", async () => {
 		useMobile();
 		const { card } = makeCard();
 		await flush(card);
@@ -515,7 +515,7 @@ describe("平台差异：移动端不出现点了没反应的按钮（故事 55�
 		expect(buttons).toContain("more-horizontal");
 	});
 
-	it("移动端仍渲染 iframe（核心功能不依赖 desktop）", async () => {
+	it("模拟非桌面分支仍可创建卡片 iframe", async () => {
 		useMobile();
 		const { card, container } = makeCard();
 		await flush(card);
@@ -527,7 +527,7 @@ describe("平台差异：移动端不出现点了没反应的按钮（故事 55�
 		throw new Error("boom");
 	};
 
-	it("移动端降级卡片只留「重试」，不给定位/外部打开", async () => {
+	it("非桌面宿主的降级卡片只显示「重试」", async () => {
 		useMobile();
 		const { card } = makeCard({ readFile: readFail });
 		await flush(card);

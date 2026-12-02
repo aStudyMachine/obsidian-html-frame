@@ -11,7 +11,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { deployArtifacts, PLUGIN_ARTIFACTS } from "./deploy-artifacts.mjs";
+import { deployArtifacts } from "./deploy-artifacts.mjs";
+import { PLUGIN_ARTIFACTS } from "./plugin-artifacts.mjs";
 import {
 	listVaultNames,
 	looksLikePath,

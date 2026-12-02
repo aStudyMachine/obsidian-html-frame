@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { PLUGIN_ARTIFACTS } from "../../scripts/deploy-artifacts.mjs";
+import { PLUGIN_ARTIFACTS } from "../../scripts/plugin-artifacts.mjs";
 import { cleanupWorkDir, createSession, locateObsidian, prepareProfile, prepareVault } from "./lib/obsidian.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

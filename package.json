@@ -10,6 +10,7 @@
     "test:watch": "vitest",
     "test:e2e": "node tests/e2e/run.mjs",
     "deploy": "node scripts/deploy.mjs",
+    "release:check": "node scripts/check-release.mjs",
     "gen-vault": "node scripts/gen-vault.mjs",
     "guard": "node scripts/guard.mjs",
     "check": "npm run guard && npm run build && npm test"

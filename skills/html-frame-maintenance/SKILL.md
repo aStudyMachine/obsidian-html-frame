@@ -22,7 +22,7 @@ Start at the vault root and read its instructions. Identify the host note, the s
 
 - If a card is missing, verify that HTML Frame is enabled and check the target file's path and extension. If Embed HTML is enabled, HTML Frame leaves embed rendering to that plugin.
 - If there is empty space to the right of a card, check the embed's width and then the default width saved in the vault. If the card already fills its container, inspect the embedded HTML's `max-width`, margins, and padding. A fixed height controls the HTML layout, while the vault's height limit caps the visible area.
-- Keep the vault's script setting as it is while troubleshooting. If the content requires scripted interaction, explain the reason and scope to the user first. **Allow HTML to run scripts** affects every HTML embed in the vault.
+- HTML Frame supports desktop Obsidian and renders static HTML. Embedded scripts are disabled in cards and the expanded viewer. For scripted interaction, use **Open in browser** with a file you trust. External resources referenced by the HTML or its styles may still make network requests.
 
 ## Verify changes
 

@@ -15,7 +15,7 @@
 
 ## 决策
 
-内容一律进 `iframe`，用 `srcdoc` 写入文件全文，不引入远程地址。
+嵌入目标是库内 HTML 文件，通过 `srcdoc` 将内容写入 `iframe`。文件引用的资源仍可能发起请求，详见[网络访问说明](../../README.zh-CN.md#网络访问)。
 
 - 文件内容读取用 `vault.readBinary` → `TextDecoder`，再解析 HTML 注入 `<base href>`（指向 `getResourcePath(file)`），让相对引用的图片、字体、`@import` 能解析。
 - 沙箱保留 `allow-same-origin` 供父文档测高，禁止执行脚本。完整的 token 列表见 [ADR-0017](0017-desktop-static-release.md)。
@@ -31,13 +31,11 @@
 
 | sandbox 值 | 能测高 | 内容可执行 JS | 内容能碰宿主 |
 | --- | --- | --- | --- |
-| `allow-same-origin`（本方案） | 是 | 否 | 否 |
+| 保留 `allow-same-origin`，省略 `allow-scripts`（本方案） | 是 | 否 | 否 |
 | 空（不给任何 token） | 否 | 否 | 否 |
 | `allow-scripts allow-same-origin` | 是 | 是 | **是** |
 
-中间那行是「安全但没法用」，最后一行是「能用但不安全」。第一行同时满足两个需求，所以默认取它。
-
-同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。0.1.0 的固定沙箱权限见 [ADR-0017](0017-desktop-static-release.md)。
+同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。固定沙箱保留父窗口测高所需的同源权限，卡片与展开查看器共用这组权限。
 
 ## 后果
 

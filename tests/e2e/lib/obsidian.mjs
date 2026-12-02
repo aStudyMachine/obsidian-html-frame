@@ -3,7 +3,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 
-import { PLUGIN_ARTIFACTS } from "../../../scripts/deploy-artifacts.mjs";
+import { PLUGIN_ARTIFACTS } from "../../../scripts/plugin-artifacts.mjs";
 import { connect, sleep } from "./cdp.mjs";
 import { clickElement, waitFor } from "./dom.mjs";
 

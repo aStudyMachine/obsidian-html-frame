@@ -28,7 +28,7 @@
 
 **现象**：`onload` 整个失败，插件其它功能全不生效。
 
-**根因**：`app.viewRegistry.registerExtensions` 发现 `html` 已被占用时抛 `Attempting to register an existing file extension "html"`。装过 Embed HTML 的库必然占用 `html` 与 `htm`。
+**根因**：`app.viewRegistry.registerExtensions` 发现 `html` 已被占用时抛 `Attempting to register an existing file extension "html"`。启用 Embed HTML 时可能由它占用这些扩展名。
 
 **对策**：这一步放在 `onload` 第一件事并整体 try/catch，失败只把 `canEditSource` 置 false（少一个「编辑源码」按钮），不阻断渲染。
 
@@ -350,3 +350,33 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **现象**：首次提交的本地 ESLint 预检没有报错，门户将设置页手写标题判为 Error，并将 README 语种列为警告。
 
 **对策**：按 [Obsidian 设置页规范](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/User%20interface/Settings.md#no-top-level-heading)省略重复插件名的顶层标题。需要分组标题时使用设置组件。默认 README 使用英文。首次创建草稿条目后，可从管理页用 `Review branch` 验收修复提交，确认通过后发布新版本，再等待正式构建验证。
+
+### 5.3 `runner.temp` 在步骤里可用
+
+**现象**：在 `jobs.<job_id>.env` 写 `${{ runner.temp }}` 会被工作流语法检查拒绝。
+
+**对策**：运行 `actionlint`。步骤的 `with` 可以使用 `${{ runner.temp }}`，也可在首个步骤基于 `$RUNNER_TEMP` 计算路径并写进 `$GITHUB_ENV`，供后续步骤使用。新增的手动工作流要先进入默认分支才能触发，Obsidian 的候选预审独立进行。[GitHub 上下文可用范围](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability) · [手动运行工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+### 5.4 GitHub 自动摘要可能缺少版本说明
+
+**现象**：`0.1.0` 和 `0.1.1` 发布后只看到 `Full Changelog` 链接，候选提交中的用户说明没有进入正文。
+
+**对策**：在候选中准备按版本命名的双语说明，由工作流用 `--notes-file` 发布，验收时回读实际正文。已发布版本缺正文时，按[发版手册](obsidian-community-release.md#准备发布说明)只编辑正文，并核对 tag 和附件。
+
+### 5.5 更新工作流时 HTTPS 凭据可能缺少 `workflow` scope
+
+**现象**：带 `.github/workflows/release.yml` 变更的推送被 GitHub 拒绝，报错 `refusing to allow an OAuth App to create or update workflow`，当前 OAuth 凭据已有 `repo` scope。
+
+**对策**：核对当前凭据的 scope 和账户。已有本次推送授权且仓库配置了可用 SSH 身份时，可用该身份单次推送到同一个远端分支，再读取远端分支 SHA 验证。原 HTTPS remote 和凭据可继续使用。[GitHub OAuth scope](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+
+### 5.6 `bsk` 能找到 Chrome，却无法建立会话
+
+**现象**：用户的 Chrome 一度出现于列表，会话随后报 `requested browser is not connected`。当时 CLI/daemon 是 `0.6.0`，扩展是 `0.5.0`，daemon 日志出现 `protocol major mismatch (peer=1.9, local=2.0)`。
+
+**对策**：先用 `bsk doctor` 和 daemon 日志区分端口、浏览器连接和主协议版本。出现这个报错时，将扩展更新到与当前 CLI 兼容的版本再重连。门户需要用户已有的登录态，连接恢复后在同一个 Chrome 中继续。
+
+### 5.7 上架后的安装验证需要注明入口
+
+**现象**：`0.1.1` 的公开条目已可访问，Obsidian 内 Browse 一度搜不到。隔离库的宿主安装器可下载并启用正式版本，宿主会对 `main.js` 加入 `/* nosourcemap */` 尾缀。
+
+**对策**：先看公开条目和官方镜像，再报告 Browse 搜索是否可用。使用宿主安装器验收时记下版本、安装入口和渲染结果。Release 构建证明和哈希使用原始下载文件。[客户端验收步骤](obsidian-community-release.md#正式审核与客户端验收)

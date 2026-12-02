@@ -7,7 +7,7 @@
 
 ## 背景
 
-`manifest.json` 里 `isDesktopOnly: false`，插件在移动端也会加载。但三处入口依赖 Electron：
+早期方案曾计划用 `isDesktopOnly: false` 允许移动端加载。三处入口需要桌面宿主能力。
 
 - 工具条「在浏览器中打开」→ `window.require("electron").shell.openPath`
 - 降级卡片「定位文件」→ `app.showInFolder`
@@ -38,7 +38,5 @@ if (electron?.shell?.openPath) {
 
 ## 后果
 
-- 移动端卡片功能完整：渲染、自动测高、刷新、复制路径、展开查看都不依赖 electron，仍然可用。
-- 移动端没有「在浏览器中打开」这条路径。这是功能缺失，但比点了没反应诚实；README 与 story 55 都写清。
-- 降级卡片在移动端只显示「重试」，用户仍能看到文件路径（说明文案里有），可以自己去文件管理器找。
-- 单测可以覆盖判断分支：`tests/fixtures/obsidian.ts` 导出可写的 `Platform` 对象，测试里改字段即可模拟移动端。
+- 当前公开清单使用 `isDesktopOnly: true`。桌面端行为在实际宿主中验收。
+- `tests/fixtures/obsidian.ts` 的 `Platform` 可模拟非桌面分支，验证桌面入口被隐藏且降级卡片保留「重试」。如果未来开放移动端安装，需要在真实 Android 和 iOS 宿主验证渲染、测高、展开查看及文件操作。

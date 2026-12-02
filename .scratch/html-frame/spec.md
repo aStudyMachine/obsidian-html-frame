@@ -1,10 +1,10 @@
 # Spec：HTML Frame
 
-状态：ready-for-agent
+状态：历史需求
 日期：2026-11-30
 决策依据：`GLOSSARY.md` + `docs/adr/0001`–`0009`
 
-本文保留初始需求。0.1.0 的支持平台和脚本策略以 [ADR-0017](../../docs/adr/0017-desktop-static-release.md) 为准。
+本文保留初始需求和编号，供追溯设计。当前功能以[用户指南](../../README.zh-CN.md)和[架构决策](../../docs/adr/)为准。公开版本仅支持桌面端，卡片与展开查看器禁用 HTML 脚本。原定的全局脚本开关和移动端计划已由 [ADR-0017](../../docs/adr/0017-desktop-static-release.md) 更新。启用 Embed HTML 时，HTML Frame 暂停接管渲染。发版及测试入口见[项目指南](../../AGENTS.md)。
 
 ---
 
@@ -24,7 +24,7 @@
 
 卡片悬浮时出现工具条，可刷新、编辑源码、外部打开、展开查看；双击卡片外框也能展开查看，在铺满视口、可拖拽改大小的展开查看器里看完整页面。
 
-插件与 Embed HTML 不共存 —— 装本插件时需卸载 Embed HTML，两者职责完全重叠，共存必然双渲染。
+两款插件都处理同类 HTML 嵌入。当前实现检测到 Embed HTML 已启用时会暂停渲染，禁用 Embed HTML 并重新打开笔记后可切回 HTML Frame。
 
 ## User Stories
 

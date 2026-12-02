@@ -15,7 +15,7 @@ Obsidian 在渲染笔记里的内联 HTML 时挂了一段 DOMPurify hook，专�
 
 ```ts
 const frame = document.createElement("iframe");
-frame.setAttribute("sandbox", buildSandboxAttribute(opts));
+frame.setAttribute("sandbox", FRAME_SANDBOX);
 frame.setAttribute("srcdoc", doc);
 ```
 
@@ -25,6 +25,5 @@ frame.setAttribute("srcdoc", doc);
 
 ## 后果
 
-- `render/card.ts` 里 iframe 的构造集中在一处，便于 grep 守卫。考虑加一条单测：构造出的 iframe 的 `getAttribute("sandbox")` 必须含 `allow-same-origin`。
-- 若将来需要给 iframe 加更多属性，同样用 `setAttribute`，不要退回字符串模板。
-- 这条约束对「卡片」与「展开查看器」的 iframe 都适用，两处共用同一个构造函数。
+- 卡片和展开查看器分别构造 iframe，共用 [`FRAME_SANDBOX`](../../src/render/iframe.ts)。权限的取舍见 [ADR-0017](0017-desktop-static-release.md)。
+- 新增 iframe 属性时沿用 DOM API。保留 `allow-same-origin`，让父窗口可以自动测高。

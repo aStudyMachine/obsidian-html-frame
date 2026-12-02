@@ -7,7 +7,7 @@
 
 ## 背景
 
-`manifest.json` 里 `isDesktopOnly: false`，插件要能在移动端加载。移动端的 Obsidian 没有 Node 运行时：任何 `import fs from "fs"`、`import { shell } from "electron"` 都会在**加载阶段**直接抛错，整个插件起不来（不是某个功能坏掉）。
+最初方案曾计划以 `isDesktopOnly: false` 支持移动端。移动端缺少桌面 Node 和 Electron 运行时，静态导入 `fs` 或 `electron` 会使插件无法加载。
 
 但有两件事确实需要桌面能力：
 
@@ -38,10 +38,10 @@ try {
 
 ## 为什么不用 `requestUrl`
 
-`requestUrl` 是宿主 API，能绕 CORS。但 ADR-0004 已经把远程 URL 排除在范围外，本插件只读 vault 内的本地文件；为不存在的情况引一个能发网络请求的 API，是把攻击面白白放大。
+ADR-0004 将嵌入目标限定为库内 HTML 文件。文件本身可引用外部资源，已有样式表读取走浏览器的 `fetch` 和 CORS 策略。`requestUrl` 可以绕过 CORS，HTML Frame 的渲染路径无需使用它。参见[网络访问说明](../../README.zh-CN.md#网络访问)。
 
 ## 后果
 
-- 「在浏览器中打开」在移动端不显示按钮（`getElectron()` 返回 null）。
+- 入口按 `Platform.isDesktopApp` 创建，调用时继续探测 Electron 能力。平台分支见 [ADR-0015](0015-mobile-hides-electron-entries.md)。
 - 守卫脚本是正则扫描，不是 AST：字符串拼接绕过它（`"elec" + "tron"`）是可行的。这是有意的取舍 —— 守卫的目的是拦住无意的静态导入，不是防恶意代码。审查时看到 `require(` 字样仍应人工确认。
 - 新增任何需要 Node 的功能前先想清楚移动端降级路径，不要直接 `import`。

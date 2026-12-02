@@ -41,21 +41,14 @@ jobs:
         run: |
           npm ci
           npm run check
-      - name: Check release notes and package artifacts
+      - name: Check release metadata and package artifacts
         id: package
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           EXPECTED_DIGEST: ${{ inputs.expected_checksums_digest }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
         run: |
-          version=$(node -p "require('./manifest.json').version")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$version" = "$(node -p "require('./package.json').version")"
-          notes="docs/release-notes/$version.md"
-          if [[ ! -f "$notes" ]] || ! grep -q '[^[:space:]]' "$notes"; then
-            echo "::error file=$notes::Release notes for $version are missing or blank."
-            exit 1
-          fi
+          version=$(node scripts/check-release.mjs)
           mkdir -p "$RUNNER_TEMP/html-frame-release"
           cp main.js manifest.json styles.css "$RUNNER_TEMP/html-frame-release/"
           digest=$(node scripts/release-checksums.mjs "$RUNNER_TEMP/html-frame-release" "$RUNNER_TEMP/html-frame-release/checksums.json")
