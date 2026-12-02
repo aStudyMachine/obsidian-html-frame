@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field survey summary</title>
+<style>
+  :root {
+    font: 15px/1.55 system-ui, sans-serif;
+    color: #113544;
+    background: #edf6f4;
+  }
+  body {
+    margin: 0;
+    padding: clamp(18px, 5vw, 42px);
+  }
+  main {
+    max-width: 760px;
+    margin: auto;
+  }
+  h1 {
+    font: 700 clamp(26px, 5vw, 42px)/1.15 Georgia, serif;
+    margin: 0 0 12px;
+  }
+  p {
+    margin: 0 0 22px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+  dl div {
+    padding: 14px;
+    border: 1px solid #b6d6d1;
+    border-radius: 10px;
+    background: #fff;
+  }
+  dd {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    color: #146957;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { color: #e3f4ef; background: #152c30; }
+    dl div { border-color: #3c655e; background: #203b3d; }
+    dd { color: #93dfc6; }
+  }
+</style>
+<main>
+  <h1>Field survey summary</h1>
+  <p>Observations from the spring survey along the north trail.</p>
+  <dl>
+    <div><dt>Sites visited</dt><dd>12</dd></div>
+    <div><dt>Species recorded</dt><dd>38</dd></div>
+    <div><dt>Follow-ups</dt><dd>4</dd></div>
+  </dl>
+</main>
+</html>

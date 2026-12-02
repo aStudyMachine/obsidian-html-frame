@@ -327,7 +327,7 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **根因**：写入磁盘与运行中的 Obsidian 重新加载插件是两步。
 
-**对策**：先按 [本地部署与重载](../README.md#本地部署与重载) 用 CLI 重载并检查启用状态。Windows 实测重载前后 Obsidian PID 相同，可在保留当前窗口的情况下加载新文件。验证具体修复时，再从对应入口复验功能。
+**对策**：先按 [本地部署与重载](../README.zh-CN.md#本地部署与重载) 用 CLI 重载并检查启用状态。Windows 实测重载前后 Obsidian PID 相同，可在保留当前窗口的情况下加载新文件。验证具体修复时，再从对应入口复验功能。
 
 ### 4.2 同一秒部署多个库时需要独立备份目录
 
@@ -344,3 +344,9 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **现象**：Windows 工作区中的 `manifest.json` 或 `styles.css` 保留 CRLF 时，与 Ubuntu CI 的内容看起来相同，SHA-256 仍可能不同。
 
 **对策**：从候选提交做干净检出，让 [`.gitattributes`](../.gitattributes) 的 LF 约定生效，再用 [发版指南](obsidian-community-release.md#验收候选提交)逐项比较本地、CI 和 Release 产物。
+
+### 5.2 首次审核与本地预检的规则可能不同
+
+**现象**：首次提交的本地 ESLint 预检没有报错，门户将设置页手写标题判为 Error，并将 README 语种列为警告。
+
+**对策**：设置页标题使用 `Setting.setHeading()`，默认 README 使用英文。首次创建草稿条目后，可从管理页用 `Review branch` 验收修复提交，确认通过后发布新版本，再等待正式构建验证。
