@@ -44,6 +44,7 @@ export class HtmlFrameCard {
 	readonly el: HTMLElement;
 
 	private readonly deps: CardDeps;
+	private readonly surfaceEl: HTMLElement;
 	private readonly contentEl: HTMLElement;
 
 	private frame: HTMLIFrameElement | null = null;
@@ -83,11 +84,11 @@ export class HtmlFrameCard {
 
 		this.buildActions(actionsEl);
 
-		this.contentEl = this.el.createDiv({ cls: "html-frame-content" });
-		this.contentEl.style.minHeight = deps.settings.minHeight;
+		this.surfaceEl = this.el.createDiv({ cls: "html-frame-surface" });
+		this.contentEl = this.surfaceEl.createDiv({ cls: "html-frame-content" });
 
 		// 打印时用文字替代 iframe（ADR-0009 的打印说明）
-		const printNote = this.el.createDiv({ cls: "html-frame-print-note", text: t("print.placeholder") });
+		const printNote = this.surfaceEl.createDiv({ cls: "html-frame-print-note", text: t("print.placeholder") });
 		printNote.setAttribute("aria-hidden", "true");
 
 		this.applySizing();
@@ -389,9 +390,9 @@ export class HtmlFrameCard {
 		this.contentEl.style.maxHeight = this.deps.settings.maxHeight;
 	}
 
-/** 设置变更后重排：外观与尺寸都按当前设置重算。 */
 	private applyAppearance(): void {
-		applyCardAppearance(this.el, this.deps.settings);
+		this.el.classList.toggle("html-frame-toolbar-auto-hide", this.deps.settings.autoHideToolbar);
+		applyCardAppearance(this.surfaceEl, this.deps.settings);
 	}
 
 	private buildActions(container: HTMLElement): void {

@@ -86,6 +86,11 @@ const TEXT: Record<string, Entry> = {
 	},
 	"settings.defaultWidth.full": { zh: "铺满笔记", en: "Full note width" },
 	"settings.defaultWidth.narrow": { zh: "稍窄（笔记宽度的 80%）", en: "Narrow (80% of note width)" },
+	"settings.autoHideToolbar.name": { zh: "自动隐藏卡片工具条", en: "Auto-hide card toolbar" },
+	"settings.autoHideToolbar.desc": {
+		zh: "开启后，鼠标悬停卡片或键盘聚焦工具条时显示。触屏设备上始终显示。",
+		en: "Show the toolbar on card hover or keyboard focus. It remains visible on touch devices.",
+	},
 	"settings.minHeight.name": { zh: "卡片最小高度", en: "Min card height" },
 	"settings.minHeight.desc": {
 		zh: "卡片加载时预留的高度，内容较少时也会保持这个高度。",

@@ -24,6 +24,7 @@ describe("migrateSettings：逐字段校验", () => {
 			defaultWidth: "80%",
 			minHeight: "60px",
 			lazyMount: false,
+			autoHideToolbar: true,
 			language: "en",
 			debug: true,
 			appearance: { border: "1px solid red", radius: "4px", padding: "2px", background: "#fff" },
@@ -38,6 +39,7 @@ describe("migrateSettings：逐字段校验", () => {
 			defaultWidth: 123, // 坏
 			minHeight: "", // 空串算坏
 			lazyMount: false, // 好
+			autoHideToolbar: "true", // 坏
 			language: "fr", // 坏
 			debug: 1, // 坏
 			maxFileSize: -1, // 坏
@@ -45,6 +47,7 @@ describe("migrateSettings：逐字段校验", () => {
 
 		expect(result.maxHeight).toBe("50vh");
 		expect(result.lazyMount).toBe(false);
+		expect(result.autoHideToolbar).toBe(false);
 		expect(result.defaultWidth).toBe(DEFAULT_SETTINGS.defaultWidth);
 		expect(result.minHeight).toBe(DEFAULT_SETTINGS.minHeight);
 		expect(result.language).toBe(DEFAULT_SETTINGS.language);
@@ -99,6 +102,7 @@ describe("migrateSettings：逐字段校验", () => {
 		const legacy = { maxHeight: "40vh" };
 		const result = migrateSettings(legacy);
 		expect(result.maxHeight).toBe("40vh");
+		expect(result.autoHideToolbar).toBe(false);
 		expect(result.appearance).toEqual(DEFAULT_SETTINGS.appearance);
 		expect(result.maxFileSize).toBe(DEFAULT_SETTINGS.maxFileSize);
 	});

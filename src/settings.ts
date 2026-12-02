@@ -12,6 +12,7 @@ export interface HtmlFrameSettings {
 	minHeight: string;
 	/** 滚动到视口附近再挂载。 */
 	lazyMount: boolean;
+	autoHideToolbar: boolean;
 	/** auto = 跟随 Obsidian。 */
 	language: "auto" | Lang;
 	/** 控制台输出渲染细节。 */
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: HtmlFrameSettings = {
 	defaultWidth: "100%",
 	minHeight: "120px",
 	lazyMount: true,
+	autoHideToolbar: false,
 	language: "auto",
 	debug: false,
 	appearance: {
@@ -61,6 +63,7 @@ export function migrateSettings(raw: unknown): HtmlFrameSettings {
 		defaultWidth: str(input.defaultWidth, DEFAULT_SETTINGS.defaultWidth),
 		minHeight: str(input.minHeight, DEFAULT_SETTINGS.minHeight),
 		lazyMount: typeof input.lazyMount === "boolean" ? input.lazyMount : DEFAULT_SETTINGS.lazyMount,
+		autoHideToolbar: typeof input.autoHideToolbar === "boolean" ? input.autoHideToolbar : DEFAULT_SETTINGS.autoHideToolbar,
 		language:
 			input.language === "zh" || input.language === "en" || input.language === "auto"
 				? input.language
@@ -134,6 +137,15 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		});
 		this.addAppearance(panel);
 
+		const toolbarName = t("settings.autoHideToolbar.name");
+		new Setting(panel).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
+			toggle.toggleEl.setAttribute("aria-label", toolbarName);
+			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
+				settings.autoHideToolbar = value;
+				return this.save();
+			});
+		});
+
 		const languageName = t("settings.language.name");
 		new Setting(panel).setName(languageName).addDropdown((dropdown) => {
 			dropdown.selectEl.setAttribute("aria-label", languageName);
@@ -188,7 +200,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const settings = this.plugin.settings;
 		const appearanceName = t("settings.appearance.name");
 		const row = new Setting(panel).setName(appearanceName);
-		const example = panel.createDiv({ cls: "html-frame-card html-frame-settings-example" });
+		const example = panel.createDiv({ cls: "html-frame-surface html-frame-settings-example" });
 		const sample = example.createDiv({ cls: "html-frame-settings-example-content" });
 		sample.createEl("strong", { text: t("settings.appearance.preview") });
 		sample.createEl("p", { text: t("settings.appearance.previewDesc") });

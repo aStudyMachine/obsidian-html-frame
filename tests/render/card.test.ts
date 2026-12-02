@@ -391,18 +391,19 @@ describe("renderEmbed：设置变更生效（Story 46–53）", () => {
 			},
 		});
 		await flush(card);
-		expect(card.el.style.border).toBe("2px solid red");
-		expect(card.el.style.borderRadius).toBe("12px");
-		expect(card.el.style.padding).toBe("8px");
-		expect(card.el.style.background).not.toBe("");
+		const surface = card.el.querySelector<HTMLElement>(".html-frame-surface")!;
+		expect(surface.style.border).toBe("2px solid red");
+		expect(surface.style.borderRadius).toBe("12px");
+		expect(surface.style.padding).toBe("8px");
+		expect(surface.style.background).not.toBe("");
 
 		deps.settings.appearance = { border: "", radius: "", padding: "", background: "" };
 		await card.refresh();
 
-		expect(card.el.style.border).toBe("");
-		expect(card.el.style.borderRadius).toBe("");
-		expect(card.el.style.padding).toBe("");
-		expect(card.el.style.background).toBe("");
+		expect(surface.style.border).toBe("");
+		expect(surface.style.borderRadius).toBe("");
+		expect(surface.style.padding).toBe("");
+		expect(surface.style.background).toBe("");
 	});
 });
 

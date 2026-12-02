@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { waitFor } from "../lib/dom.mjs";
-import { reveal } from "../lib/obsidian.mjs";
+import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
+import { openNote, reveal } from "../lib/obsidian.mjs";
 
 export const slug = "settings";
 export const name = "插件设置";
-export const items = "预设保存 / 外观预览 / 窄窗和明暗主题";
+export const items = "预设保存 / 工具条显隐 / 外观预览 / 窄窗和明暗主题";
 
 async function changeSelect(page, label, value) {
 	await page.ev(`(() => {
@@ -55,6 +55,10 @@ async function checkLayout(page, width, theme) {
 
 export async function run({ page }) {
 	await reveal(page);
+	await openNote(page, "notes/viewer.md", "preview");
+	const card = `${visibleInActiveLeaf(".html-frame-card")}[0]`;
+	await waitFor(() => page.ev(`!!${card}?.querySelector('iframe')`), { label: "可见卡片出现" });
+
 	await page.ev(`(() => {
 		window.__htmlFrameSettingsErrors = [];
 		window.addEventListener('error', (event) => window.__htmlFrameSettingsErrors.push(event.message));
@@ -82,6 +86,15 @@ export async function run({ page }) {
 	const panel = ".html-frame-settings";
 	assert.equal(await page.ev(`document.querySelector('${panel} details').open`), false);
 	const plugin = "window.app.plugins.plugins['html-frame']";
+	const toolbarToggle = `document.querySelector('${panel} :is([aria-label="自动隐藏卡片工具条"], [aria-label="Auto-hide card toolbar"])')`;
+	for (const enabled of [true, false]) {
+		await page.ev(`${toolbarToggle}.click()`);
+		await waitFor(() => page.ev(`(async () => (await ${plugin}.loadData())?.autoHideToolbar === ${enabled})()`), {
+			label: `自动隐藏设为 ${enabled} 并写入设置文件`,
+		});
+		assert.equal(await page.ev(`${card}.classList.contains('html-frame-toolbar-auto-hide')`), enabled);
+	}
+
 	await changeSelect(page, labels.height, "45vh");
 	await waitFor(() => page.ev(`(async () => (await ${plugin}.loadData())?.maxHeight === '45vh')()`), {
 		label: "高度预设写入设置文件",

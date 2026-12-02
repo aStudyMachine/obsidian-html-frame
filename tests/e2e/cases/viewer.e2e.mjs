@@ -1,10 +1,8 @@
 /**
  * 展开查看器：工具栏按钮 / 视口上限 / 内容渲染 / 拖边 / Esc / 遮罩 / 关闭按钮。
  *
- * 四个必须照做的注意点（踩过）：
+ * 注意点：
  * - 同一 leaf 里源码视图与预览视图并存，querySelector 会先命中隐藏副本，必须筛可见元素。
- * - 卡片的 toolbar 默认 opacity:0 + pointer-events:none，靠 :hover 显示；
- *   无头环境没有真实 hover，点之前先把 toolbar 显式点亮，否则点击落空。
  * - Esc 走 Modal 的 scope.register，DOM dispatchEvent 不进 scope，必须用 CDP Input.dispatchKeyEvent。
  * - 页面内的 helper 必须在页面里赋值，表达式里不能引用 Node 侧变量。
  */
@@ -13,7 +11,7 @@ import { clickAt, clickElement, pressKey, visibleInActiveLeaf, waitFor } from ".
 
 export const slug = "viewer";
 export const name = "展开查看器";
-export const items = "工具栏按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开、不跳转";
+export const items = "工具条布局和显隐 / 按钮和键盘打开 / 视口上限 / 顶栏贴顶 / 内容渲染 / 拖边 / 最小宽 / 三种关闭方式 / 标题和外框不展开、不跳转";
 
 const EXPAND_BUTTON = `${visibleInActiveLeaf('.html-frame-actions button:is([aria-label="展开查看"], [aria-label="Expand"])')}[0]`;
 const CARD = `${visibleInActiveLeaf(".html-frame-card")}[0]`;
@@ -27,13 +25,6 @@ const HELPERS = `(() => {
       if (!m) return null;
       const r = m.getBoundingClientRect();
       return { w: Math.round(r.width), h: Math.round(r.height) };
-    },
-    lightToolbar: () => {
-      const bar = ${visibleInActiveLeaf(".html-frame-toolbar")}[0];
-      if (!bar) return false;
-      bar.style.opacity = '1';
-      bar.style.pointerEvents = 'auto';
-      return true;
     },
   };
   return true;
@@ -56,10 +47,7 @@ export async function run(context) {
 		label: "可见卡片出现",
 	});
 
-	const openViaButton = async () => {
-		await page.ev("window.__hf.lightToolbar()");
-		await clickElement(page, EXPAND_BUTTON, "left", "展开查看按钮");
-	};
+	const openViaButton = () => clickElement(page, EXPAND_BUTTON, "left", "展开查看按钮");
 
 	// 1 + 2. 点击展开按钮，尺寸不超过 92% x 88% 视口
 	await openViaButton();
@@ -177,8 +165,6 @@ export async function run(context) {
 		const button = ${EXPAND_BUTTON};
 		button.focus();
 		const toolbar = button.closest(".html-frame-toolbar");
-		toolbar.style.removeProperty("opacity");
-		toolbar.style.removeProperty("pointer-events");
 		return document.activeElement === button && getComputedStyle(toolbar).pointerEvents === "auto";
 	})()`);
 	check("展开按钮聚焦时工具条可交互", focused);
@@ -232,6 +218,14 @@ export async function run(context) {
 				widget: widget && getComputedStyle(widget).cursor,
 			};
 		})()`);
+		check(`${mode} 中工具条默认常显且位于卡片内容上方`, await page.ev(`(() => {
+			const card = ${CARD};
+			const toolbar = card.querySelector(".html-frame-toolbar");
+			const surface = card.querySelector(".html-frame-surface");
+			const style = getComputedStyle(toolbar);
+			return style.opacity === "1" && style.pointerEvents === "auto" &&
+				toolbar.getBoundingClientRect().bottom <= surface.getBoundingClientRect().top;
+		})()`));
 		check(
 			`${mode} 中被动区域显示普通光标`,
 			[cursors.frame, cursors.title, cursors.toolbar].every((cursor) => cursor === "default") &&
@@ -255,4 +249,32 @@ export async function run(context) {
 			}
 		}
 	}
+
+	// 启用自动隐藏后，键盘聚焦和悬停都能唤出工具条，内容位置保持稳定。
+	const toolbar = `${CARD}.querySelector(".html-frame-toolbar")`;
+	const surfaceOffset = `${CARD}.querySelector(".html-frame-surface").offsetTop - ${CARD}.offsetTop`;
+	const initialOffset = await page.ev(surfaceOffset);
+	await clickElement(page, `${visibleInActiveLeaf(".markdown-preview-view h1")}[0]`, "left", "笔记标题");
+	await page.ev(`(() => {
+		const plugin = window.app.plugins.plugins['html-frame'];
+		plugin.settings.autoHideToolbar = true;
+		plugin.refreshAll();
+		document.activeElement.blur();
+	})()`);
+	await page.send("DOM.getDocument");
+	await page.send("CSS.enable");
+	const cardObject = (await page.send("Runtime.evaluate", { expression: CARD })).result.result.objectId;
+	const cardNode = (await page.send("DOM.requestNode", { objectId: cardObject })).result.nodeId;
+	const waitForOpacity = (opacity, label) => waitFor(
+		() => page.ev(`getComputedStyle(${toolbar}).opacity === "${opacity}"`),
+		{ label },
+	);
+	await waitForOpacity(0, "工具条自动隐藏");
+	await page.ev(`${EXPAND_BUTTON}.focus()`);
+	await waitForOpacity(1, "聚焦按钮时显示工具条");
+	await page.ev(`${EXPAND_BUTTON}.blur()`);
+	await waitForOpacity(0, "焦点移开后隐藏工具条");
+	await page.send("CSS.forcePseudoState", { nodeId: cardNode, forcedPseudoClasses: ["hover"] });
+	await waitForOpacity(1, "悬停卡片时显示工具条");
+	check("工具条显隐不改变卡片内容位置", await page.ev(surfaceOffset) === initialOffset);
 }

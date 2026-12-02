@@ -45,7 +45,7 @@ To try the report shown above, copy [report.html](docs/examples/report.html) int
 
 CSS-style sizes may specify either dimension. The supported units are `px`, `%`, `em`, `rem`, `vh`, `vw`, `ch`, and `pt`. Bare numbers mean pixels. The visible card height remains capped by the plugin setting. Escape the pipe as `\|` inside a Markdown table cell.
 
-Hover over a card or move keyboard focus to it to show the toolbar. Choose **Adjust size** to set width and height for that embed, or reset its overrides. Saving updates the embed in the note. A width percentage refers to the card's container. A height percentage refers to the window height. If the resize action is unavailable in a Live Preview table or callout, try Reading view. You can always edit the embed syntax directly.
+The toolbar is visible above the card by default. Choose **Adjust size** to set width and height for that embed, or reset its overrides. Saving updates the embed in the note. A width percentage refers to the card's container. A height percentage refers to the window height. If the resize action is unavailable in a Live Preview table or callout, try Reading view. You can always edit the embed syntax directly.
 
 Choose **Expand** to open a viewer within Obsidian. Drag an edge or corner to resize it. Press **Esc**, click outside, or use the close button to dismiss it.
 
@@ -56,6 +56,7 @@ Choose **Expand** to open a viewer within Obsidian. Drag an edge or corner to re
 | Maximum card height | 70% of the window height | Compact, standard, tall, or custom. Taller content scrolls inside the card. |
 | Default width | Full note width | Full, 80%, or custom. Per-embed sizing takes precedence. |
 | Card appearance | Follow the Obsidian theme | Theme, borderless, or custom. |
+| Auto-hide card toolbar | Off | When enabled, reveals the toolbar on card hover or keyboard focus. It remains visible on touch devices. |
 | Interface language | Follow Obsidian | English or Simplified Chinese. |
 
 Advanced settings cover minimum card height, lazy loading, a file size limit, and debug logging. Page colors come from the HTML file. The host color scheme is available to the page through `prefers-color-scheme`.
