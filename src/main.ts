@@ -1,6 +1,6 @@
 import { App, Notice, Plugin, TFile } from "obsidian";
 import { createLivePreviewExtension } from "./live/view-plugin";
-import { registerReadingView } from "./live/postprocessor";
+import { HOST_CLASS, registerReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
 import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, type HtmlFrameSettings } from "./settings";
 import { HtmlFrameCard } from "./render/card";
@@ -36,8 +36,7 @@ export default class HtmlFramePlugin extends Plugin {
 		this.registerEditorExtension(createLivePreviewExtension(this));
 		this.registerEvent(
 			this.app.workspace.on("file-open", () => {
-				// 换笔记时旧卡片已在 DOM 上销毁，这里只清理索引
-				this.pruneDeadCards();
+				this.pruneDetachedCards();
 			}),
 		);
 
@@ -234,10 +233,13 @@ export default class HtmlFramePlugin extends Plugin {
 		);
 	}
 
-	private pruneDeadCards(): void {
+	private pruneDetachedCards(): void {
 		for (const [path, bucket] of this.cards) {
-			for (const card of [...bucket]) {
-				if (!card.el.isConnected) bucket.delete(card);
+			for (const card of bucket) {
+				if (card.el.isConnected) continue;
+				// CodeMirror 可能重新挂载脱离页面的 widget。丢掉索引前要卸载其中的卡片。
+				if (card.el.parentElement?.classList.contains(HOST_CLASS)) card.destroy();
+				bucket.delete(card);
 			}
 			if (bucket.size === 0) this.cards.delete(path);
 		}

@@ -100,8 +100,10 @@ export function scanLivePreview(
 				host.addEventListener("click", (event) => event.stopPropagation());
 			}
 			existing?.card.destroy();
+			// 插件重载后索引是新的，复用的 host 仍可能含有旧版留下的 iframe。
+			for (const frame of host.querySelectorAll("iframe")) frame.setAttribute("srcdoc", "");
 			const card = plugin.createCard(ref, sourcePath, locateSize(embed, ref));
-			host.appendChild(card.el);
+			host.replaceChildren(card.el);
 			liveCards.set(embed, { card, ref, sourcePath });
 			card.start();
 		}

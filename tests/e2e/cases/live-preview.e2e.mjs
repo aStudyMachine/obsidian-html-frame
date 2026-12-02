@@ -4,6 +4,7 @@
  *
  * 同时验证原生尺寸 token `|640x480` 在两条路径都生效、以及降级卡片。
  */
+import assert from "node:assert/strict";
 import { openNote } from "../lib/obsidian.mjs";
 import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 
@@ -14,7 +15,7 @@ const DEGRADED = visibleInActiveLeaf(".html-frame-degraded");
 
 export const slug = "live-preview";
 export const name = "实时预览接管与尺寸 token";
-export const items = "widget 根保留 / 守卫类 / 高度撑开 / 尺寸 token / 降级卡片";
+export const items = "widget 根保留 / 守卫类 / 高度撑开 / 尺寸 token / 降级卡片 / 重载去重";
 
 export async function run(context) {
 	const page = context.page;
@@ -152,4 +153,56 @@ if (afterClick.file !== beforeClick.file) {
 	if (canEdit.canEditSource !== true) {
 		throw new Error(`扩展名注册失败（canEditSource=${canEdit.canEditSource}），编辑源码入口不可用`);
 	}
+
+	await openNote(page, "notes/plain.md", "source");
+	await waitFor(() => page.ev(`!!(${CARD_IFRAME})[0]?.contentDocument?.querySelector('h1')`), {
+		label: "重载前实时预览卡片渲染完成",
+	});
+	const clearedOnDetach = await page.ev(`(() => {
+		const widget = (${HOST})[0].closest('.internal-embed');
+		const frame = widget.querySelector('.html-frame-card iframe');
+		const parent = widget.parentNode;
+		const next = widget.nextSibling;
+		// 模拟 CodeMirror 暂时移出 widget，期间工作区触发 file-open。
+		widget.remove();
+		app.workspace.trigger('file-open', app.workspace.getActiveFile());
+		const cleared = frame.getAttribute('srcdoc') === '' && !widget.contains(frame);
+		parent.insertBefore(widget, next);
+		return cleared;
+	})()`);
+	await checkSingleCard(page, "游离 widget 重新挂载后恢复卡片");
+	assert.equal(clearedOnDetach, true, "移出索引时销毁游离卡片的 iframe");
+	await reloadPlugin(page);
+	await checkSingleCard(page, "游离 widget 重新挂载后重载插件");
+
+	await page.ev(`(() => {
+		const host = (${HOST})[0];
+		// 模拟从旧版升级时，host 仍有一张不在任何插件索引中的卡片。
+		const orphan = host.querySelector('.html-frame-card').cloneNode(true);
+		host.prepend(orphan);
+		window.__htmlFrameOrphan = { host, orphan, frame: orphan.querySelector('iframe') };
+	})()`);
+	await reloadPlugin(page);
+	await checkSingleCard(page, "重载时清理旧版留下的卡片");
+	const orphanCleanup = await page.ev(`(() => {
+		const { host, orphan, frame } = window.__htmlFrameOrphan;
+		delete window.__htmlFrameOrphan;
+		return { reused: host === (${HOST})[0], removed: !orphan.isConnected, cleared: frame.getAttribute('srcdoc') === '' };
+	})()`);
+	assert.deepEqual(orphanCleanup, { reused: true, removed: true, cleared: true }, "复用 host 时清空旧 iframe");
+}
+
+async function reloadPlugin(page) {
+	await page.ev(`(async () => {
+		await app.plugins.disablePlugin('html-frame');
+		await app.plugins.enablePlugin('html-frame');
+	})()`);
+}
+
+async function checkSingleCard(page, label) {
+	await waitFor(() => page.ev(`!!(${CARD_IFRAME}).at(-1)?.contentDocument?.querySelector('h1')`), {
+		label: `${label}，卡片内容渲染完成`,
+	});
+	const counts = await page.ev(`({ hosts: (${HOST}).length, cards: (${CARD}).length, frames: (${CARD_IFRAME}).length })`);
+	assert.deepEqual(counts, { hosts: 1, cards: 1, frames: 1 }, label);
 }

@@ -53,7 +53,7 @@ get estimatedHeight() { return 100 }
 
 ```ts
 const host = embed.createDiv({ cls: "html-frame-host" });
-host.appendChild(card.el);
+host.replaceChildren(card.el);
 embed.addClass("html-frame-guarded");
 hideNativeChildren(embed);
 ```
@@ -82,6 +82,12 @@ containerEl.addEventListener("click", (n) => app.workspace.getLeaf(X.isModEvent(
 [查看器 E2E](../../tests/e2e/cases/viewer.e2e.mjs) 用坐标点击留白，确认命中原生 widget 且当前文件仍是宿主笔记。
 
 阅读视图不需要这条 —— 那个 `.internal-embed` 已被 `replaceWith` 掉，监听随之消失。
+
+### 实时预览复用 widget 时清理旧卡片
+
+CodeMirror 可暂时把 widget 移出页面，随后重新挂回同一 DOM。若此时触发 `file-open`，插件须先销毁脱离页面的实时预览卡片，再从刷新索引移除。只删除索引会导致卸载插件时遗漏旧卡片。插件重载后扫描同一个 widget 时，应清空残留 iframe，再用新卡片替换 host 的内容。
+
+排查双渲染时先核对活动视图中的嵌入和 host 数量。若单个 host 内有两张卡片，且只有后一张在插件索引中，检查插件卸载和 widget 复用。 [实时预览 E2E](../../tests/e2e/cases/live-preview.e2e.mjs) 覆盖 widget 脱离期间触发 `file-open` 后重新挂载、重新挂载后的插件重载，以及新版复用仍含旧卡片的 host。
 
 ### 单卡片尺寸写回
 
