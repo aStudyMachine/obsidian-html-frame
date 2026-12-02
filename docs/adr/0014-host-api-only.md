@@ -3,6 +3,8 @@
 - 状态：已采纳
 - 日期：2026-11-30
 
+以下保留最初的移动端兼容性设计。首次公开版本采用桌面端清单，见 [ADR-0017](0017-desktop-static-release.md)。
+
 ## 背景
 
 `manifest.json` 里 `isDesktopOnly: false`，插件要能在移动端加载。移动端的 Obsidian 没有 Node 运行时：任何 `import fs from "fs"`、`import { shell } from "electron"` 都会在**加载阶段**直接抛错，整个插件起不来（不是某个功能坏掉）。

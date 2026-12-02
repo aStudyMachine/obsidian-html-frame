@@ -1,0 +1,124 @@
+name: Release HTML Frame
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and upload a candidate without publishing it
+        type: boolean
+        default: true
+      expected_checksums_digest:
+        description: SHA-256 of checksums.json from the accepted candidate
+        type: string
+        required: false
+      expected_commit:
+        description: Full commit SHA from the accepted candidate
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: html-frame-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      checksums_digest: ${{ steps.package.outputs.checksums_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Install and check
+        run: |
+          npm ci
+          npm run check
+      - name: Package and verify checksums
+        id: package
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPECTED_DIGEST: ${{ inputs.expected_checksums_digest }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(node -p "require('./package.json').version")"
+          mkdir -p "$RUNNER_TEMP/html-frame-release"
+          cp main.js manifest.json styles.css "$RUNNER_TEMP/html-frame-release/"
+          digest=$(node scripts/release-checksums.mjs "$RUNNER_TEMP/html-frame-release" "$RUNNER_TEMP/html-frame-release/checksums.json")
+
+          if [[ "$DRY_RUN" == false ]]; then
+            test "$GITHUB_REF" = refs/heads/main || { echo "Publish from main."; exit 1; }
+            test "$GITHUB_SHA" = "$EXPECTED_COMMIT" || { echo "Candidate commit mismatch."; exit 1; }
+            test "$digest" = "$EXPECTED_DIGEST" || { echo "Candidate checksum digest mismatch."; exit 1; }
+          fi
+
+          printf 'version=%s\nchecksums_digest=%s\n' "$version" "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Commit: `%s`\n\nChecksum manifest SHA-256: `%s`\n\n' "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/html-frame-release/checksums.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: html-frame-${{ steps.package.outputs.version }}
+          path: ${{ runner.temp }}/html-frame-release/
+          if-no-files-found: error
+
+  publish:
+    if: ${{ !inputs.dry_run }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      CHECKSUMS_DIGEST: ${{ needs.build.outputs.checksums_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set artifact directory
+        run: echo "RELEASE_DIR=$RUNNER_TEMP/html-frame-release" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: html-frame-${{ needs.build.outputs.version }}
+          path: ${{ env.RELEASE_DIR }}
+      - name: Verify the candidate
+        run: |
+          digest=$(node scripts/release-checksums.mjs "$RELEASE_DIR" "$RUNNER_TEMP/verified-checksums.json")
+          test "$digest" = "$CHECKSUMS_DIGEST"
+          cmp "$RELEASE_DIR/checksums.json" "$RUNNER_TEMP/verified-checksums.json"
+          main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          test "$main" = "$GITHUB_SHA" || { echo "main moved after dispatch."; exit 1; }
+      - name: Attest all three artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            ${{ env.RELEASE_DIR }}/main.js
+            ${{ env.RELEASE_DIR }}/manifest.json
+            ${{ env.RELEASE_DIR }}/styles.css
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git ls-remote --exit-code origin "refs/tags/$VERSION" >/dev/null; then
+            git fetch origin "refs/tags/$VERSION:refs/tags/$VERSION"
+            test "$(git rev-parse "refs/tags/$VERSION^{commit}")" = "$GITHUB_SHA"
+          else
+            status=$?
+            test "$status" -eq 2
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$VERSION" -m "HTML Frame $VERSION"
+            git push origin "refs/tags/$VERSION"
+          fi
+
+          gh release create "$VERSION" --verify-tag --title "HTML Frame $VERSION" --generate-notes \
+            "$RELEASE_DIR/main.js" "$RELEASE_DIR/manifest.json" "$RELEASE_DIR/styles.css"

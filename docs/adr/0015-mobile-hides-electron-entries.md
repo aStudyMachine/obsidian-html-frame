@@ -3,6 +3,8 @@
 状态：已采纳
 日期：2026-11-30
 
+以下为移动端分支的设计记录。首次公开版本采用桌面端清单，见 [ADR-0017](0017-desktop-static-release.md)。
+
 ## 背景
 
 `manifest.json` 里 `isDesktopOnly: false`，插件在移动端也会加载。但三处入口依赖 Electron：

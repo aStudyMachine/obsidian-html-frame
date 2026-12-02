@@ -1,18 +1,10 @@
 // @vitest-environment jsdom
-/**
- * 设置页渲染（故事 37）与「移动端也能打开设置页」（故事 55）。
- *
- * 故事 37 的验收点是「打开脚本开关后能看到常驻警示」，
- * 所以这里真的渲染 display()，断 DOM 里有没有那条警告，而不是只读源码。
- * 同时验证关闭后警告消失（否则用户关了开关还看到警示会以为没生效）。
- */
+/** 设置页渲染和不同平台的控件行为。 */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "obsidian";
 import { installDomHelpers } from "../fixtures/dom";
 import { applyLanguage, HtmlFrameSettingTab, DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
 import { setLanguage, t } from "../../src/i18n";
-
-const WARNING_SELECTOR = ".html-frame-settings-warning";
 
 interface Harness {
 	tab: HtmlFrameSettingTab;
@@ -66,45 +58,11 @@ afterEach(() => {
 	Platform.isMobileApp = false;
 });
 
-describe("设置页：脚本开关的常驻警示（故事 37）", () => {
-	it("allowScripts 关闭时没有警示", () => {
-		const { containerEl } = makeTab({ allowScripts: false });
-		expect(containerEl.querySelector(WARNING_SELECTOR)).toBeNull();
-	});
-
-	it("allowScripts 打开时警示存在，文案来自 i18n 且不是空串", () => {
-		const { containerEl } = makeTab({ allowScripts: true });
-		const warning = containerEl.querySelector(WARNING_SELECTOR);
-		expect(warning).not.toBeNull();
-		expect(warning?.textContent).toBe(t("settings.allowScripts.warning"));
-		expect((warning?.textContent ?? "").length).toBeGreaterThan(10);
-	});
-
-	it("打开开关后立刻出现警示（无需重开设置页）", () => {
-		const { containerEl, saveSettings } = makeTab({ allowScripts: false });
-		expect(containerEl.querySelector(WARNING_SELECTOR)).toBeNull();
-		containerEl.querySelector<HTMLInputElement>(`input[aria-label="${t("settings.allowScripts.name")}"]`)!.click();
-		expect(containerEl.querySelector(WARNING_SELECTOR)).not.toBeNull();
-		expect(saveSettings).toHaveBeenCalledOnce();
-	});
-
-	it("关掉开关后警示消失", () => {
-		const { containerEl, settings } = makeTab({ allowScripts: true });
-		expect(containerEl.querySelector(WARNING_SELECTOR)).not.toBeNull();
-
-		containerEl.querySelector<HTMLInputElement>(`input[aria-label="${t("settings.allowScripts.name")}"]`)!.click();
-		expect(settings.allowScripts).toBe(false);
-		expect(containerEl.querySelector(WARNING_SELECTOR)).toBeNull();
-	});
-
-	it("重复 display 不叠加控件（每次先 empty）", () => {
-		const { tab, containerEl } = makeTab();
-		const firstCount = containerEl.children.length;
-		const firstWarningCount = containerEl.querySelectorAll(WARNING_SELECTOR).length;
-		tab.display();
-		expect(containerEl.children.length).toBe(firstCount);
-		expect(containerEl.querySelectorAll(WARNING_SELECTOR).length).toBe(firstWarningCount);
-	});
+it("重复 display 不叠加控件", () => {
+	const { tab, containerEl } = makeTab();
+	const firstCount = containerEl.children.length;
+	tab.display();
+	expect(containerEl.children.length).toBe(firstCount);
 });
 
 describe("设置页：预设与已有自定义值", () => {

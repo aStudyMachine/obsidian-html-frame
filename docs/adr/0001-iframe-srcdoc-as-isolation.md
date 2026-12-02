@@ -18,7 +18,7 @@
 内容一律进 `iframe`，用 `srcdoc` 写入文件全文，不引入远程地址。
 
 - 文件内容读取用 `vault.readBinary` → `TextDecoder`，再解析 HTML 注入 `<base href>`（指向 `getResourcePath(file)`），让相对引用的图片、字体、`@import` 能解析。
-- 沙箱保留 `allow-same-origin` 供父文档测高，默认禁止执行脚本。完整的 token 列表和脚本开关见 [ADR-0006](0006-scripts-global-switch.md)。
+- 沙箱保留 `allow-same-origin` 供父文档测高，禁止执行脚本。完整的 token 列表见 [ADR-0017](0017-desktop-static-release.md)。
 - 设置 `color-scheme` 跟随 Obsidian 的明暗，保证表单控件与滚动条不刺眼（见 ADR-0005）。
 
 ## 为什么 sandbox 必须留 `allow-same-origin`
@@ -37,7 +37,7 @@
 
 中间那行是「安全但没法用」，最后一行是「能用但不安全」。第一行同时满足两个需求，所以默认取它。
 
-同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。显式开启和设置页警示的约定见 [ADR-0006](0006-scripts-global-switch.md)。
+同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。0.1.0 的固定沙箱权限见 [ADR-0017](0017-desktop-static-release.md)。
 
 ## 后果
 

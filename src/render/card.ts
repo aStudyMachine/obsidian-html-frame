@@ -2,7 +2,7 @@ import { App, Menu, Notice, Platform, TFile, setIcon, setTooltip } from "obsidia
 import type { HtmlFrameSettings } from "../settings";
 import { t } from "../i18n";
 import { applyCardAppearance } from "./appearance";
-import { buildFrameDocument, buildSandboxAttribute } from "./iframe";
+import { buildFrameDocument, FRAME_SANDBOX } from "./iframe";
 import { clampHeight, resolveLengthToPx } from "./measure";
 import type { SizeIntent } from "../parse/embed-ref";
 import { resolveEmbedFile } from "../io/resolve-file";
@@ -47,7 +47,6 @@ export class HtmlFrameCard {
 	private readonly contentEl: HTMLElement;
 
 	private frame: HTMLIFrameElement | null = null;
-	private frameAllowsScripts = false;
 	private pendingFrame: HTMLIFrameElement | null = null;
 	private loadId = 0;
 	private resizeObserver: ResizeObserver | null = null;
@@ -166,10 +165,6 @@ export class HtmlFrameCard {
 		this.lazyObserver = null;
 		const loadId = ++this.loadId;
 		this.discardPendingFrame();
-		// 收紧脚本权限时立即停止旧文档，不能等新文档加载。
-		if (!this.deps.settings.allowScripts && this.frameAllowsScripts) {
-			this.teardownFrame();
-		}
 		// 设置可能变了：宽度、高度上限、最小高度、外观都要按当前值重算
 		this.applySizing();
 		this.applyAppearance();
@@ -231,7 +226,6 @@ export class HtmlFrameCard {
 		try {
 			doc = await buildFrameDocument(result.text, {
 				resourcePath,
-				allowScripts: this.deps.settings.allowScripts,
 				fetchText: this.deps.io?.fetchText,
 				onError: (message) => this.deps.debug(message),
 			});
@@ -248,9 +242,8 @@ export class HtmlFrameCard {
 
 	private renderFrame(doc: string): void {
 		const frame = this.el.ownerDocument.createElement("iframe");
-		const allowScripts = this.deps.settings.allowScripts;
 		// ADR-0011：必须 createElement + setAttribute，走 innerHTML 会被 DOMPurify 摘掉 allow-same-origin
-		frame.setAttribute("sandbox", buildSandboxAttribute({ allowScripts }));
+		frame.setAttribute("sandbox", FRAME_SANDBOX);
 		frame.setAttribute("title", this.deps.path);
 		frame.className = "html-frame-iframe";
 		frame.style.height = `${this.initialHeightPx()}px`;
@@ -263,7 +256,6 @@ export class HtmlFrameCard {
 				this.teardownFrame();
 				this.pendingFrame = null;
 				this.frame = frame;
-				this.frameAllowsScripts = allowScripts;
 				this.builtDocument = doc;
 				frame.classList.remove("html-frame-iframe-pending");
 				frame.inert = false;
@@ -282,7 +274,6 @@ export class HtmlFrameCard {
 
 		this.clearContent();
 		this.frame = frame;
-		this.frameAllowsScripts = allowScripts;
 		this.builtDocument = doc;
 		this.contentEl.appendChild(frame);
 		this.setState("ready");
@@ -352,7 +343,7 @@ export class HtmlFrameCard {
 
 		let measured = 0;
 		try {
-			frame.style.height = "0px";
+			this.applyHeight(frame, 0);
 			measured = read();
 			if (measured < REFERENCE_HEIGHT_PX / 8) {
 				// 依赖视口高度的布局在 0 高度下测不出东西，换个参考高度再读
@@ -396,8 +387,6 @@ export class HtmlFrameCard {
 		this.applyWidth();
 		this.contentEl.style.minHeight = this.deps.settings.minHeight;
 		this.contentEl.style.maxHeight = this.deps.settings.maxHeight;
-		// 降级状态移除了高度限制，恢复加载时复位。
-		this.contentEl.style.height = "";
 	}
 
 /** 设置变更后重排：外观与尺寸都按当前设置重算。 */
@@ -506,8 +495,7 @@ export class HtmlFrameCard {
 		this.teardownFrame();
 		this.clearContent();
 
-		this.contentEl.style.height = "auto";
-		this.contentEl.style.maxHeight = "none";
+		this.contentEl.style.removeProperty("max-height");
 
 		const box = this.contentEl.createDiv({ cls: "html-frame-degraded" });
 		box.createDiv({ cls: "html-frame-degraded-message", text: message });
@@ -560,7 +548,6 @@ export class HtmlFrameCard {
 	private teardownFrame(): void {
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
-		this.frameAllowsScripts = false;
 		this.builtDocument = "";
 		if (this.frame) {
 			this.removeFrame(this.frame);

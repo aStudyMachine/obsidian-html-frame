@@ -34,7 +34,19 @@ export class CardSizeModal extends Modal {
 			error.textContent = "";
 		});
 		cancel.addEventListener("click", () => this.close());
-		form.addEventListener("submit", async (event) => {
+		const saveSize = async (size: SizeIntent): Promise<void> => {
+			fields.forEach((field) => { field.disabled = true; });
+			try {
+				const saved = await this.save(size);
+				if (saved) this.close();
+				else error.textContent = t("cardSize.stale");
+			} catch {
+				error.textContent = t("cardSize.failed");
+			} finally {
+				fields.forEach((field) => { field.disabled = false; });
+			}
+		};
+		form.addEventListener("submit", (event) => {
 			event.preventDefault();
 			if (save.disabled) return;
 			const nextWidth = width.read();
@@ -45,16 +57,7 @@ export class CardSizeModal extends Modal {
 				return;
 			}
 			error.textContent = "";
-			fields.forEach((field) => { field.disabled = true; });
-			try {
-				const saved = await this.save({ width: nextWidth, height: nextHeight });
-				if (saved) this.close();
-				else error.textContent = t("cardSize.stale");
-			} catch {
-				error.textContent = t("cardSize.failed");
-			} finally {
-				fields.forEach((field) => { field.disabled = false; });
-			}
+			void saveSize({ width: nextWidth, height: nextHeight });
 		});
 	}
 

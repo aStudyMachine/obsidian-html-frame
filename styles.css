@@ -447,10 +447,6 @@
 	margin-top: 1.25rem;
 }
 
-.html-frame-settings-warning {
-	color: var(--text-warning);
-}
-
 .html-frame-settings-details > summary {
 	padding: 0.5em 0;
 	font-weight: var(--font-semibold, 600);

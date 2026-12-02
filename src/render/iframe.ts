@@ -7,29 +7,18 @@
 import type { FetchText } from "./stylesheets";
 import { inlineStylesheets } from "./stylesheets";
 
-export interface SandboxOptions {
-	allowScripts: boolean;
-}
-
 /**
- * sandbox 的取值只有一个变量：脚本开关。
- *
  * - `allow-same-origin` 是自动测高的前提（否则 contentDocument 为 null）
  * - `allow-popups` + `allow-popups-to-escape-sandbox` 让 `<a target="_blank">` 能在系统浏览器打开；
  *   缺了这两个，沙箱会静默拦下所有弹窗，点了毫无反应
  * - 不给 `allow-forms`（表单提交会把卡片导航成白页）
  * - 不给 `allow-top-navigation`（内容不能把 Obsidian 窗口导航走）
  */
-export function buildSandboxAttribute(options: SandboxOptions): string {
-	const tokens = ["allow-same-origin", "allow-popups", "allow-popups-to-escape-sandbox"];
-	if (options.allowScripts) tokens.push("allow-scripts");
-	return tokens.join(" ");
-}
+export const FRAME_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
 export interface BuildDocOptions {
 	/** getResourcePath(file) 的结果，用于 <base href>。 */
 	resourcePath: string;
-	allowScripts: boolean;
 	/** 注入的 fetch 实现；单测时可替换。 */
 	fetchText?: FetchText;
 	onError?: (message: string) => void;

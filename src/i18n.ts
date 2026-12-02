@@ -71,7 +71,6 @@ const TEXT: Record<string, Entry> = {
 	"settings.heading": { zh: "HTML Frame 设置", en: "HTML Frame settings" },
 	"settings.custom": { zh: "自定义", en: "Custom" },
 	"settings.custom.name": { zh: "自定义{name}", en: "Custom {name}" },
-	"settings.security": { zh: "安全", en: "Security" },
 	"settings.advanced": { zh: "进阶设置", en: "Advanced settings" },
 	"settings.maxHeight.name": { zh: "卡片高度上限", en: "Max card height" },
 	"settings.maxHeight.desc": {
@@ -92,15 +91,6 @@ const TEXT: Record<string, Entry> = {
 	"settings.minHeight.desc": {
 		zh: "卡片加载时预留的高度，内容较少时也会保持这个高度。",
 		en: "The height reserved while a card loads. Short content keeps at least this height.",
-	},
-	"settings.allowScripts.name": { zh: "允许 HTML 执行脚本", en: "Allow HTML to run scripts" },
-	"settings.allowScripts.desc": {
-		zh: "对当前库内所有嵌入的 HTML 生效。仅在完全信任这些文件时开启。",
-		en: "Applies to all embedded HTML in this vault. Enable only if you fully trust these files.",
-	},
-	"settings.allowScripts.warning": {
-		zh: "警告：开启后嵌入的 HTML 可执行任意脚本，能读取你在这台机器上的文件、访问网络。仅用于你完全信任的内容。",
-		en: "Warning: embedded HTML can run arbitrary scripts with access to local files and the network. Use only with content you fully trust.",
 	},
 	"settings.lazyMount.name": { zh: "滚动到卡片附近时再加载", en: "Load cards as you scroll" },
 	"settings.lazyMount.desc": {

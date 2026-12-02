@@ -336,3 +336,11 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **根因**：原路径只包含秒级时间戳和插件 ID，缺少每次备份的唯一标识。
 
 **对策**：用 `mkdtempSync` 为每次备份创建独立目录。回滚时按部署输出中该目标对应的备份路径定位，见 [备份回归测试](../tests/scripts/deploy-artifacts.test.ts)。
+
+## 5. GitHub 发版
+
+### 5.1 从干净检出计算本地候选包校验值
+
+**现象**：Windows 工作区中的 `manifest.json` 或 `styles.css` 保留 CRLF 时，与 Ubuntu CI 的内容看起来相同，SHA-256 仍可能不同。
+
+**对策**：从候选提交做干净检出，让 [`.gitattributes`](../.gitattributes) 的 LF 约定生效，再用 [发版指南](obsidian-community-release.md#验收候选提交)逐项比较本地、CI 和 Release 产物。

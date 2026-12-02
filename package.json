@@ -24,10 +24,10 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "esbuild": "^0.25",
+    "esbuild": "^0.28.2",
     "jsdom": "^25.0.1",
     "obsidian": "^1.13.1",
     "typescript": "^5.7.2",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

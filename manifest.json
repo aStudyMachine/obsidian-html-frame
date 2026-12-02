@@ -5,5 +5,5 @@
   "minAppVersion": "1.15.0",
   "description": "Render HTML files embedded in your notes as framed cards: isolated content, measured height, and a resizeable expanded viewer.",
   "author": "Marcus Wu",
-  "isDesktopOnly": false
+  "isDesktopOnly": true
 }

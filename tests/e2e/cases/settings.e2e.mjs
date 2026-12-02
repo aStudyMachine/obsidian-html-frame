@@ -6,7 +6,7 @@ import { reveal } from "../lib/obsidian.mjs";
 
 export const slug = "settings";
 export const name = "插件设置";
-export const items = "预设保存 / 外观预览 / 脚本警示 / 窄窗和明暗主题";
+export const items = "预设保存 / 外观预览 / 窄窗和明暗主题";
 
 async function changeSelect(page, label, value) {
 	await page.ev(`(() => {
@@ -100,12 +100,6 @@ export async function run({ page }) {
 	await waitFor(() => page.ev(`(async () => (await ${plugin}.loadData())?.appearance.background === '#395778')()`), {
 		label: "选定背景色写入设置文件",
 	});
-
-	const scripts = `document.querySelector('${panel} .html-frame-settings-section .checkbox-container')`;
-	await page.ev(`${scripts}.click()`);
-	assert.equal(await page.ev(`!!document.querySelector('${panel} .html-frame-settings-warning')`), true);
-	await page.ev(`${scripts}.click()`);
-	assert.equal(await page.ev(`!!document.querySelector('${panel} .html-frame-settings-warning')`), false);
 
 	await changeSelect(page, labels.appearance, "theme");
 	await checkLayout(page, 1280, "light");

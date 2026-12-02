@@ -4,7 +4,7 @@ import { HOST_CLASS, registerReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
 import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, type HtmlFrameSettings } from "./settings";
 import { HtmlFrameCard } from "./render/card";
-import { buildSandboxAttribute } from "./render/iframe";
+import { FRAME_SANDBOX } from "./render/iframe";
 import { HtmlFrameViewerModal } from "./view/viewer";
 import { CardSizeModal } from "./view/card-size";
 import type { LocateCardSize } from "./live/card-size-source";
@@ -104,7 +104,7 @@ export default class HtmlFramePlugin extends Plugin {
 	}
 
 	debug = (message: string): void => {
-		if (this.settings.debug) console.log(`[html-frame] ${message}`);
+		if (this.settings.debug) console.debug(`[html-frame] ${message}`);
 	};
 
 	/**
@@ -193,7 +193,7 @@ export default class HtmlFramePlugin extends Plugin {
 		new HtmlFrameViewerModal(this.app, {
 			title: card.path,
 			documentHtml: card.documentHtml,
-			sandbox: buildSandboxAttribute({ allowScripts: this.settings.allowScripts }),
+			sandbox: FRAME_SANDBOX,
 		}).open();
 	}
 

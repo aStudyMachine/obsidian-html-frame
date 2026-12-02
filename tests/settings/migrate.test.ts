@@ -23,7 +23,6 @@ describe("migrateSettings：逐字段校验", () => {
 			maxHeight: "50vh",
 			defaultWidth: "80%",
 			minHeight: "60px",
-			allowScripts: true,
 			lazyMount: false,
 			language: "en",
 			debug: true,
@@ -38,7 +37,6 @@ describe("migrateSettings：逐字段校验", () => {
 			maxHeight: "50vh", // 好
 			defaultWidth: 123, // 坏
 			minHeight: "", // 空串算坏
-			allowScripts: "yes", // 坏
 			lazyMount: false, // 好
 			language: "fr", // 坏
 			debug: 1, // 坏
@@ -49,7 +47,6 @@ describe("migrateSettings：逐字段校验", () => {
 		expect(result.lazyMount).toBe(false);
 		expect(result.defaultWidth).toBe(DEFAULT_SETTINGS.defaultWidth);
 		expect(result.minHeight).toBe(DEFAULT_SETTINGS.minHeight);
-		expect(result.allowScripts).toBe(DEFAULT_SETTINGS.allowScripts);
 		expect(result.language).toBe(DEFAULT_SETTINGS.language);
 		expect(result.debug).toBe(DEFAULT_SETTINGS.debug);
 		expect(result.maxFileSize).toBe(DEFAULT_SETTINGS.maxFileSize);
@@ -102,9 +99,14 @@ describe("migrateSettings：逐字段校验", () => {
 		const legacy = { maxHeight: "40vh" };
 		const result = migrateSettings(legacy);
 		expect(result.maxHeight).toBe("40vh");
-		expect(result.allowScripts).toBe(DEFAULT_SETTINGS.allowScripts);
 		expect(result.appearance).toEqual(DEFAULT_SETTINGS.appearance);
 		expect(result.maxFileSize).toBe(DEFAULT_SETTINGS.maxFileSize);
+	});
+
+	it("忽略旧版的脚本开关并保留其他设置", () => {
+		const result = migrateSettings({ allowScripts: true, maxHeight: "50vh" });
+		expect(result).not.toHaveProperty("allowScripts");
+		expect(result.maxHeight).toBe("50vh");
 	});
 
 	it("迁移不修改传入对象", () => {

@@ -23,7 +23,7 @@ Obsidian 自带的嵌入只认得 Markdown、图片、音频、视频和 PDF。`
 
 ## 安装
 
-本插件目前不在社区市场里，手动安装：
+HTML Frame 0.1.0 适用于桌面版 Obsidian 1.15.0 及以上。手动安装时，从 [GitHub Releases](https://github.com/aStudyMachine/obsidian-html-frame/releases) 下载以下三个文件：
 
 1. 把 `main.js`、`manifest.json`、`styles.css` 放进 `<你的库>/.obsidian/plugins/html-frame/`。
 2. 设置 → 第三方插件 → 关闭安全模式 → 启用 **HTML Frame**。
@@ -87,29 +87,23 @@ token 里用 `|` 分隔多个声明也行（`|width: 50%|height: 300px`），插
 
 **进阶设置**包含卡片最小高度（默认 `120px`）、滚动到卡片附近时再加载（默认开启）、以 MB 设置 HTML 文件大小上限（默认不限）和调试日志（默认关闭）。已有的自定义尺寸和外观在打开设置页时会原样保留。体验主题或无边框后，切回「自定义」即可恢复自己的外观。
 
-**安全**中的「允许 HTML 执行脚本」默认关闭。开启后对当前库内所有嵌入的 HTML 生效。
-
 ## 安全说明
 
-HTML 跑在 `iframe` 里，默认 sandbox 为：
+HTML 在 `iframe` 中渲染，支持静态内容和 CSS。沙箱属性固定为：
 
 ```
 allow-same-origin allow-popups allow-popups-to-escape-sandbox
 ```
 
-没有 `allow-scripts`，所以文件里的脚本不会执行；没有 `allow-forms`，表单提交被拦；没有 `allow-top-navigation`，页面无法把你的 Obsidian 跳走。
-
-`allow-same-origin` 是**自动测高的前提** —— 没有它，插件读不到 `contentDocument`，量不出内容高度。它的含义是「这个 frame 与宿主同源」，所以**如果同时打开「允许执行脚本」，脚本就能碰到宿主的 DOM 和 `require`，等于沙箱失效**。这是设置页里那句常驻警示的意思：只在完全信任文件内容时才开。
+插件用 `allow-same-origin` 读取文档高度。沙箱阻止脚本执行、表单提交和宿主窗口导航，卡片和展开查看器都使用相同设置。需要交互的 HTML 可通过工具条在系统浏览器中打开。
 
 内容里的 `<a>` 链接在解析阶段被补上 `target="_blank"` 与 `rel="noopener noreferrer"`，一律交给系统浏览器，不会在 Obsidian 里打开。
 
 **不支持的**：打印 / 导出 PDF。打印时卡片显示一行提示，让读者用外部打开看。iframe 的内容排版与纸面无关，强行打印只会出乱码式的截断。
 
-## 移动端
+## 网络访问
 
-插件在手机和平板上同样可用：渲染、自动测高、刷新、复制路径、展开查看都不依赖桌面环境。
-
-有三处入口依赖 Electron，只在桌面版出现：工具条的「在浏览器中打开」，以及降级卡片里的「定位文件」「外部打开」。移动端不显示这三个按钮，避免点了没反应；降级时仍会显示文件路径和「重试」。
+HTML Frame 没有遥测或自有服务器。渲染时，如果嵌入文件引用远程样式表、图片、字体或其他资源，插件或 Obsidian 的网页渲染器会按文件提供的地址向对应服务发起请求。希望离线阅读时，请将这些资源保存在库内，并使用相对路径引用。
 
 ## 明暗主题
 
@@ -129,7 +123,7 @@ allow-same-origin allow-popups allow-popups-to-escape-sandbox
 - 只接管 `![[xxx.html]]` 这种**文件嵌入**。行内反引号包裹的 HTML、远程 URL 都不处理。
 - 外链样式表靠 `fetch` 读回来内联，`@import` 递归处理（深度上限 8，循环引用按 URL 去重）。`url()` 按**样式表自身的 URL** 重写，所以 `../img/a.png` 能正确解析。
 - 文件编码按 BOM → UTF-8 严格解码 → `<meta charset>` → GBK 的顺序判断。GBK 页面不会乱码，但也不保证所有古董编码都认得。
-- 内容里的站内链接不会桥接到 Obsidian —— 一律走系统浏览器。桥接需要 `postMessage` 加路径反查，脚本关闭时根本跑不起来。
+- 内容里的链接由系统浏览器打开。
 
 ## 让 Agent 维护知识库
 
@@ -139,6 +133,8 @@ allow-same-origin allow-popups allow-popups-to-escape-sandbox
 更新时从仓库复制这两个源文件的内容。库根 `AGENTS.md` 中只替换 `html-frame-maintenance:start` 和 `html-frame-maintenance:end` 标记之间的区块（含标记）。
 
 ## 开发
+
+开发环境建议使用 Node.js 24。维护者可参考[发版与上架流程](docs/obsidian-community-release.md)。
 
 ```bash
 npm install

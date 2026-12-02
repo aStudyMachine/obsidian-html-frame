@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Menu, Platform, TFile } from "obsidian";
 // notices 是替身模块独有的记录数组；vitest 的 alias 让 "obsidian" 指向同一个文件，实例共享。
 import { notices } from "../fixtures/obsidian";
+import { installDomHelpers } from "../fixtures/dom";
 import { renderEmbed, type CardDeps, type HtmlFrameCard } from "../../src/render/card";
 import { DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
 import { setLanguage, t } from "../../src/i18n";
@@ -22,53 +23,6 @@ const TFileCtor = TFile as unknown as new (path: string) => TFile;
 
 function htmlFile(path: string): TFile {
 	return new TFileCtor(path);
-}
-
-/** Obsidian 注入到全局的 DOM helper 与 HTMLElement 扩展方法（jsdom 里没有）。 */
-function installDomHelpers(): void {
-	type Opts = string | { cls?: string; text?: string };
-	const apply = (el: HTMLElement, options?: Opts) => {
-		if (typeof options === "string") el.className = options;
-		else if (options) {
-			if (options.cls) el.className = options.cls;
-			if (options.text !== undefined) el.textContent = options.text;
-		}
-		return el;
-	};
-
-	(globalThis as Record<string, unknown>).createDiv = (options?: Opts) =>
-		apply(document.createElement("div"), options);
-	(globalThis as Record<string, unknown>).createSpan = (options?: Opts) =>
-		apply(document.createElement("span"), options);
-
-	const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
-	proto.createDiv = function (this: HTMLElement, options?: Opts) {
-		const el = apply(document.createElement("div"), options);
-		this.appendChild(el);
-		return el;
-	};
-	proto.createSpan = function (this: HTMLElement, options?: Opts) {
-		const el = apply(document.createElement("span"), options);
-		this.appendChild(el);
-		return el;
-	};
-	proto.createEl = function (this: HTMLElement, tag: string, options?: Opts) {
-		const el = apply(document.createElement(tag), options);
-		this.appendChild(el);
-		return el;
-	};
-	proto.empty = function (this: HTMLElement) {
-		while (this.firstChild) this.firstChild.remove();
-	};
-	proto.addClass = function (this: HTMLElement, ...cls: string[]) {
-		this.classList.add(...cls);
-	};
-	proto.removeClass = function (this: HTMLElement, ...cls: string[]) {
-		this.classList.remove(...cls);
-	};
-	proto.toggleClass = function (this: HTMLElement, cls: string, on: boolean) {
-		this.classList.toggle(cls, on);
-	};
 }
 
 const HTML_TEXT = `<html><body><h1>Hello</h1></body></html>`;
@@ -212,22 +166,6 @@ describe("renderEmbed：正常渲染", () => {
 		expect(frame?.getAttribute("srcdoc")).toContain("Hello");
 	});
 
-	it("脚本开关打开时 sandbox 多出 allow-scripts，且只多这一项", async () => {
-		const off = makeCard({ settings: { allowScripts: false } });
-		await flush(off.card);
-		const on = makeCard({ settings: { allowScripts: true } });
-		await flush(on.card);
-
-		const offAttr = off.container.querySelector("iframe")?.getAttribute("sandbox") ?? "";
-		const onAttr = on.container.querySelector("iframe")?.getAttribute("sandbox") ?? "";
-		const offSet = new Set(offAttr.split(" ").filter(Boolean));
-		const onSet = new Set(onAttr.split(" ").filter(Boolean));
-
-		expect(onSet.has("allow-scripts")).toBe(true);
-		expect([...onSet].filter((item) => !offSet.has(item))).toEqual(["allow-scripts"]);
-		expect([...offSet].filter((item) => !onSet.has(item))).toEqual([]);
-	});
-
 	it("卡片带上路径属性，工具条显示文件名", async () => {
 		const { card, container } = makeCard();
 		await flush(card);
@@ -329,23 +267,6 @@ describe("renderEmbed：正常渲染", () => {
 		expect(card.documentHtml).toContain("Newest");
 	});
 
-	it("关闭脚本时立即卸载已显示和待切换的 iframe", async () => {
-		const { card, container, deps } = makeCard({ settings: { allowScripts: true } });
-		await flush(card);
-		const first = container.querySelector("iframe")!;
-		await card.refresh();
-		const pending = container.querySelector<HTMLIFrameElement>(".html-frame-iframe-pending")!;
-
-		deps.settings.allowScripts = false;
-		const refresh = card.refresh();
-		expect(first.isConnected).toBe(false);
-		expect(pending.isConnected).toBe(false);
-		expect(container.querySelector("iframe")).toBeNull();
-		expect(card.documentHtml).toBe("");
-		await refresh;
-		expect(container.querySelector("iframe")?.getAttribute("sandbox")).not.toContain("allow-scripts");
-	});
-
 	it("点编辑源码用当前 leaf 以源码模式打开该 html", async () => {
 		const openFile = vi.fn(async () => undefined);
 		const getLeaf = vi.fn(() => ({ openFile }));
@@ -433,14 +354,13 @@ describe("renderEmbed：降级后恢复（Story 45）", () => {
 		await flush(card);
 		expect(card.state).toBe("degraded");
 		// showDegraded 会把这两个内联样式写死
-		expect(container.querySelector<HTMLElement>(".html-frame-content")?.style.height).toBe("auto");
+		expect(container.querySelector<HTMLElement>(".html-frame-content")?.style.maxHeight).toBe("");
 
 		present = true;
 		await card.refresh();
 
 		expect(card.state).toBe("ready");
 		const contentEl = container.querySelector<HTMLElement>(".html-frame-content");
-		expect(contentEl?.style.height).toBe("");
 		// 上限与下限都按设置恢复，不是 showDegraded 写死的 none / auto
 		expect(contentEl?.style.maxHeight).toBe(DEFAULT_SETTINGS.maxHeight);
 		expect(contentEl?.style.minHeight).toBe(DEFAULT_SETTINGS.minHeight);

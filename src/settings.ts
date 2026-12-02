@@ -10,8 +10,6 @@ export interface HtmlFrameSettings {
 	defaultWidth: string;
 	/** 首帧占位最小高度。 */
 	minHeight: string;
-	/** 允许 HTML 内的 script 执行。默认关。 */
-	allowScripts: boolean;
 	/** 滚动到视口附近再挂载。 */
 	lazyMount: boolean;
 	/** auto = 跟随 Obsidian。 */
@@ -35,7 +33,6 @@ export const DEFAULT_SETTINGS: HtmlFrameSettings = {
 	maxHeight: "70vh",
 	defaultWidth: "100%",
 	minHeight: "120px",
-	allowScripts: false,
 	lazyMount: true,
 	language: "auto",
 	debug: false,
@@ -63,7 +60,6 @@ export function migrateSettings(raw: unknown): HtmlFrameSettings {
 		maxHeight: str(input.maxHeight, DEFAULT_SETTINGS.maxHeight),
 		defaultWidth: str(input.defaultWidth, DEFAULT_SETTINGS.defaultWidth),
 		minHeight: str(input.minHeight, DEFAULT_SETTINGS.minHeight),
-		allowScripts: typeof input.allowScripts === "boolean" ? input.allowScripts : DEFAULT_SETTINGS.allowScripts,
 		lazyMount: typeof input.lazyMount === "boolean" ? input.lazyMount : DEFAULT_SETTINGS.lazyMount,
 		language:
 			input.language === "zh" || input.language === "en" || input.language === "auto"
@@ -151,7 +147,6 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			});
 		});
 
-		this.addSecurity(panel);
 		this.addAdvanced(panel);
 	}
 
@@ -301,30 +296,6 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const color = example.ownerDocument.defaultView?.getComputedStyle(example).backgroundColor;
 		const channels = color?.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
 		return channels ? `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}` : "#dce5f5";
-	}
-
-	private addSecurity(panel: HTMLElement): void {
-		const section = panel.createDiv({ cls: "html-frame-settings-section" });
-		section.createEl("h3", { text: t("settings.security") });
-		const settings = this.plugin.settings;
-		const name = t("settings.allowScripts.name");
-		let warning: HTMLElement | undefined;
-		const updateWarning = () => {
-			warning?.remove();
-			warning = settings.allowScripts ? section.createEl("p", {
-				text: t("settings.allowScripts.warning"),
-				cls: "html-frame-settings-warning",
-			}) : undefined;
-		};
-		new Setting(section).setName(name).setDesc(t("settings.allowScripts.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", name);
-			toggle.setValue(settings.allowScripts).onChange((value) => {
-				settings.allowScripts = value;
-				updateWarning();
-				return this.save();
-			});
-		});
-		updateWarning();
 	}
 
 	private addAdvanced(panel: HTMLElement): void {

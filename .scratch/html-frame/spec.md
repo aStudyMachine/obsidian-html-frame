@@ -4,6 +4,8 @@
 日期：2026-11-30
 决策依据：`GLOSSARY.md` + `docs/adr/0001`–`0009`
 
+本文保留初始需求。0.1.0 的支持平台和脚本策略以 [ADR-0017](../../docs/adr/0017-desktop-static-release.md) 为准。
+
 ---
 
 ## Problem Statement

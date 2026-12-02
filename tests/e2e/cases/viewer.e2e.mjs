@@ -121,8 +121,8 @@ export async function run(context) {
   })()`), { label: "查看器内 HTML 加载" });
 	check("查看器内 iframe 渲染了内容", frameInfo?.h1 === "Viewer Target", JSON.stringify(frameInfo));
 	check(
-		"查看器内 sandbox 含 allow-same-origin",
-		String(frameInfo?.sandbox).includes("allow-same-origin"),
+		"查看器内 sandbox 允许测高和打开外部链接",
+		frameInfo?.sandbox === "allow-same-origin allow-popups allow-popups-to-escape-sandbox",
 		String(frameInfo?.sandbox),
 	);
 
