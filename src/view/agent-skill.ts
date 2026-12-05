@@ -67,10 +67,7 @@ export class AgentSkillModal extends Modal {
 				install.disabled = !plan;
 			}
 		};
-		cancel.addEventListener("click", () => this.close());
-		include.addEventListener("change", () => { void load(); });
-		form.addEventListener("submit", async (event) => {
-			event.preventDefault();
+		const submit = async () => {
 			if (install.disabled || !plan) return;
 			include.disabled = cancel.disabled = install.disabled = true;
 			error.textContent = "";
@@ -83,6 +80,12 @@ export class AgentSkillModal extends Modal {
 			} finally {
 				include.disabled = cancel.disabled = false;
 			}
+		};
+		cancel.addEventListener("click", () => this.close());
+		include.addEventListener("change", () => { void load(); });
+		form.addEventListener("submit", (event) => {
+			event.preventDefault();
+			void submit();
 		});
 		void load();
 	}
