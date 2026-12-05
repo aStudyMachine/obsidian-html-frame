@@ -16,6 +16,11 @@ const MAX_IMPORT_DEPTH = 8;
 /** 绝对地址 / 不该重写的前缀。`#` 必须排除，否则内联 SVG 的 url(#id) 会被改成 app://…/path#id 而失效。 */
 const ABSOLUTE_URL = /^(data:|blob:|https?:|app:|file:|#|\/\/|\/)/i;
 
+/** 序列化到 srcdoc 前，防止外部 CSS 的文本被浏览器解析为 HTML。 */
+function escapeStyleEnd(css: string): string {
+	return css.replace(/<(?=\/style[\t\n\f\r />])/gi, "\\3c ");
+}
+
 /**
  * 把 CSS 里的相对 url(...) 按该 CSS 文件自身 URL 重写成绝对地址。
  * 不重写就会按 html 的 base 解析，指向错误目录。
@@ -194,7 +199,7 @@ export async function inlineStylesheets(
 			// media 必须跟着搬，否则 <link media="print"> 会变成全局生效
 			if (media) style.setAttribute("media", media);
 			style.setAttribute("data-inlined-from", abs);
-			style.textContent = css;
+			style.textContent = escapeStyleEnd(css);
 			link.replaceWith(style);
 		} catch (error) {
 			onError?.(`样式表内联失败 ${href}: ${String(error)}`);
@@ -207,7 +212,7 @@ export async function inlineStylesheets(
 		const original = style.textContent ?? "";
 		if (!/@import/i.test(original)) continue;
 		try {
-			style.textContent = await inlineImports(original, baseUrl, fetchText, visited);
+			style.textContent = escapeStyleEnd(await inlineImports(original, baseUrl, fetchText, visited));
 		} catch (error) {
 			onError?.(`@import 展开失败: ${String(error)}`);
 		}

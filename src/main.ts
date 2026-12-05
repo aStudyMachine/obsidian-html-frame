@@ -4,7 +4,7 @@ import { HOST_CLASS, registerReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
 import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, type HtmlFrameSettings } from "./settings";
 import { HtmlFrameCard } from "./render/card";
-import { FRAME_SANDBOX } from "./render/iframe";
+import { isScriptApproved, type ScriptRevision } from "./render/script-permission";
 import { HtmlFrameViewerModal } from "./view/viewer";
 import { CardSizeModal } from "./view/card-size";
 import type { LocateCardSize } from "./live/card-size-source";
@@ -19,6 +19,8 @@ export default class HtmlFramePlugin extends Plugin {
 	canEditSource = false;
 
 	private cards = new Map<string, Set<HtmlFrameCard>>();
+	private viewers = new Set<HtmlFrameViewerModal>();
+	private settingsWrite = Promise.resolve();
 	/** 按路径分别计时：共用一只 timer 时，A、B 在同窗口内各改一次只会刷到最后一个。 */
 	private modifyTimers = new Map<string, number>();
 	private conflictNoticed = false;
@@ -44,6 +46,7 @@ export default class HtmlFramePlugin extends Plugin {
 			this.app.vault.on("modify", (file) => {
 				if (!(file instanceof TFile)) return;
 				if (!/^html?$/i.test(file.extension)) return;
+				this.invalidateScripts(file.path);
 				this.scheduleRefresh(file.path);
 			}),
 		);
@@ -61,6 +64,7 @@ export default class HtmlFramePlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
 				if (!(file instanceof TFile)) return;
+				this.invalidateScripts(file.path);
 				this.refreshPath(file.path);
 			}),
 		);
@@ -68,6 +72,8 @@ export default class HtmlFramePlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on("rename", (file, oldPath) => {
 				if (!(file instanceof TFile)) return;
+				this.invalidateScripts(oldPath);
+				this.invalidateScripts(file.path);
 				// 两个方向都要刷：引用里写的是旧路径的卡片要重新解析，
 				// 引用里写的是新路径的（改名后裸名正好命中）也要重新解析。
 				this.refreshPath(oldPath);
@@ -87,6 +93,8 @@ export default class HtmlFramePlugin extends Plugin {
 		});
 	}
 	onunload(): void {
+		for (const viewer of this.viewers) viewer.close();
+		this.viewers.clear();
 		for (const timer of this.modifyTimers.values()) window.clearTimeout(timer);
 		this.modifyTimers.clear();
 		for (const cards of this.cards.values()) {
@@ -99,8 +107,64 @@ export default class HtmlFramePlugin extends Plugin {
 		this.settings = migrateSettings(await this.loadData());
 	}
 
-	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+	saveSettings(): Promise<void> {
+		const snapshot = structuredClone(this.settings);
+		const write = this.settingsWrite.then(() => this.saveData(snapshot));
+		this.settingsWrite = write.catch(() => undefined);
+		return write;
+	}
+
+	async setAllowHtmlScripts(value: boolean): Promise<void> {
+		this.settings.allowHtmlScripts = value;
+		if (!value) {
+			this.settings.approvedScriptFiles = {};
+			for (const viewer of this.viewers) viewer.refreshScriptPermission();
+			for (const bucket of this.cards.values()) {
+				for (const card of bucket) card.revokeScriptPermission();
+			}
+		}
+		await this.saveScriptSettings();
+	}
+
+	private enableScripts = (script: ScriptRevision): void => {
+		if (!script.digest) {
+			new Notice(t("scripts.unavailable"));
+			return;
+		}
+		if (isScriptApproved(this.settings, script)) return;
+		this.settings.allowHtmlScripts = true;
+		this.settings.approvedScriptFiles = { ...this.settings.approvedScriptFiles, [script.path]: script.digest };
+		for (const viewer of this.viewers) {
+			if (viewer.scriptPath === script.path) viewer.refreshScriptPermission();
+		}
+		for (const bucket of this.cards.values()) {
+			for (const card of bucket) {
+				if (card.filePath === script.path) void card.refresh();
+			}
+		}
+		void this.saveScriptSettings();
+	};
+
+	private async saveScriptSettings(): Promise<void> {
+		try {
+			await this.saveSettings();
+		} catch (error) {
+			this.debug(`保存脚本设置失败: ${String(error)}`);
+			new Notice(t("scripts.saveFailed"));
+		}
+	}
+
+	private invalidateScripts(path: string): void {
+		if (Object.prototype.hasOwnProperty.call(this.settings.approvedScriptFiles, path)) {
+			delete this.settings.approvedScriptFiles[path];
+			void this.saveScriptSettings();
+		}
+		for (const viewer of this.viewers) {
+			if (viewer.scriptPath === path) viewer.close();
+		}
+		for (const bucket of this.cards.values()) {
+			for (const card of bucket) card.invalidateScripts(path);
+		}
 	}
 
 	debug = (message: string): void => {
@@ -135,6 +199,7 @@ export default class HtmlFramePlugin extends Plugin {
 			size: ref.size,
 			canEditSource: this.canEditSource,
 			debug: this.debug,
+			onEnableScripts: this.enableScripts,
 			onExpand: (target) => this.openViewer(target),
 			onResize: locateSize && (() => {
 				const save = locateSize();
@@ -186,15 +251,19 @@ export default class HtmlFramePlugin extends Plugin {
 
 	openViewer(card: HtmlFrameCard): void {
 		// 文档还没构建好（懒挂载未触发 / 正在加载）时不弹空窗
-		if (!card.documentHtml) {
+		if (!card.document) {
 			this.debug(`展开查看跳过：${card.path} 尚未构建文档`);
 			return;
 		}
-		new HtmlFrameViewerModal(this.app, {
+		const viewer = new HtmlFrameViewerModal(this.app, {
 			title: card.path,
-			documentHtml: card.documentHtml,
-			sandbox: FRAME_SANDBOX,
-		}).open();
+			document: card.document,
+			settings: this.settings,
+			onEnableScripts: this.enableScripts,
+			onClose: () => this.viewers.delete(viewer),
+		});
+		this.viewers.add(viewer);
+		viewer.open();
 	}
 
 	/**

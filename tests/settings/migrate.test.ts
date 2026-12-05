@@ -25,6 +25,8 @@ describe("migrateSettings：逐字段校验", () => {
 			minHeight: "60px",
 			lazyMount: false,
 			autoHideToolbar: true,
+			allowHtmlScripts: true,
+			approvedScriptFiles: { "assets/example.htm": "a".repeat(64) },
 			language: "en",
 			debug: true,
 			appearance: { border: "1px solid red", radius: "4px", padding: "2px", background: "#fff" },
@@ -110,7 +112,17 @@ describe("migrateSettings：逐字段校验", () => {
 	it("忽略旧版的脚本开关并保留其他设置", () => {
 		const result = migrateSettings({ allowScripts: true, maxHeight: "50vh" });
 		expect(result).not.toHaveProperty("allowScripts");
+		expect(result.allowHtmlScripts).toBe(false);
 		expect(result.maxHeight).toBe("50vh");
+	});
+
+	it("只保留有效且已开启的按文件脚本授权", () => {
+		const digest = "0a".repeat(32);
+		const approvals = { "page.html": digest, "notes/a.md": digest, "bad.htm": "invalid" };
+		expect(migrateSettings({ approvedScriptFiles: approvals }).approvedScriptFiles).toEqual({});
+		expect(migrateSettings({ allowHtmlScripts: "true", approvedScriptFiles: approvals }).approvedScriptFiles).toEqual({});
+		expect(migrateSettings({ allowHtmlScripts: true, approvedScriptFiles: approvals }).approvedScriptFiles)
+			.toEqual({ "page.html": digest });
 	});
 
 	it("迁移不修改传入对象", () => {

@@ -3,6 +3,7 @@ import type { HtmlFrameSettings } from "../settings";
 import { t } from "../i18n";
 import { applyCardAppearance } from "./appearance";
 import { buildFrameDocument, FRAME_SANDBOX } from "./iframe";
+import { identifyScriptRevision, isScriptApproved, SCRIPT_FRAME_SANDBOX, showScriptPrompt, type RenderedDocument, type ScriptRevision } from "./script-permission";
 import { clampHeight, resolveLengthToPx } from "./measure";
 import type { SizeIntent } from "../parse/embed-ref";
 import { resolveEmbedFile } from "../io/resolve-file";
@@ -31,6 +32,7 @@ export interface CardDeps {
 	debug: (message: string) => void;
 	/** 展开查看的回调，由插件弹 Modal。 */
 	onExpand: (card: HtmlFrameCard) => void;
+	onEnableScripts?: (script: ScriptRevision) => void;
 	onResize?: () => void;
 	/** 覆盖 IO，便于单测。 */
 	io?: {
@@ -54,7 +56,8 @@ export class HtmlFrameCard {
 	private lazyObserver: IntersectionObserver | null = null;
 	private mounted = false;
 	private destroyed = false;
-	private builtDocument = "";
+	private builtDocument: RenderedDocument | null = null;
+	private scriptPrompt: HTMLElement | null = null;
 	/**
 	 * 最近一次解析到的库内全路径。
 	 *
@@ -66,8 +69,8 @@ export class HtmlFrameCard {
 	private _state: CardState = "loading";
 	private _errorMessage = "";
 
-	/** 最近一次构建好的完整文档，供展开查看器复用，避免重复读取与内联。 */
-	get documentHtml(): string {
+	/** 当前显示的文档与脚本授权标识，展开查看器可以直接复用。 */
+	get document(): RenderedDocument | null {
 		return this.builtDocument;
 	}
 
@@ -129,8 +132,9 @@ export class HtmlFrameCard {
 		this.deps.size = size;
 		this.applyWidth();
 		if (this.frame) {
-			this.applyHeight(this.frame, this.initialHeightPx());
-			this.measure(this.frame);
+			const approved = this.frame.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX;
+			this.applyHeight(this.frame, this.initialHeightPx(approved));
+			if (!approved) this.measure(this.frame);
 		}
 	}
 
@@ -166,6 +170,8 @@ export class HtmlFrameCard {
 		this.lazyObserver = null;
 		const loadId = ++this.loadId;
 		this.discardPendingFrame();
+		if (this.frame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX
+			&& !isScriptApproved(this.deps.settings, this.builtDocument?.script ?? null)) this.teardownFrame();
 		// 设置可能变了：宽度、高度上限、最小高度、外观都要按当前值重算
 		this.applySizing();
 		this.applyAppearance();
@@ -193,6 +199,25 @@ export class HtmlFrameCard {
 		return readHtmlFile(this.deps.app, file);
 	}
 
+	/** vault 文件变化时，停止执行旧版本并撤下其授权入口。 */
+	invalidateScripts(path: string): void {
+		if (this.resolvedPath === path) {
+			this.loadId++;
+			this.discardPendingFrame();
+		}
+		if (this.builtDocument?.script?.path !== path) return;
+		this.scriptPrompt?.remove();
+		this.scriptPrompt = null;
+		if (this.frame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX) this.teardownFrame();
+		else this.builtDocument = null;
+	}
+
+	/** 关闭脚本开关时只刷新已加载或正在加载脚本的卡片。 */
+	revokeScriptPermission(): void {
+		if (this.frame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX
+			|| this.pendingFrame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX) void this.refresh();
+	}
+
 	private async load(loadId: number): Promise<void> {
 		const resolved = this.resolve();
 		if (!resolved) {
@@ -202,7 +227,8 @@ export class HtmlFrameCard {
 		}
 
 		const { file, resourcePath } = resolved;
-		this.resolvedPath = file.path;
+		const resolvedPath = file.path;
+		this.resolvedPath = resolvedPath;
 
 		let result: ReadResult;
 		try {
@@ -224,11 +250,13 @@ export class HtmlFrameCard {
 		this.deps.debug(`读取 ${this.deps.path}（${result.encoding}，${result.size} 字节）`);
 
 		let doc: string;
+		let needsScripts = false;
 		try {
 			doc = await buildFrameDocument(result.text, {
 				resourcePath,
 				fetchText: this.deps.io?.fetchText,
 				onError: (message) => this.deps.debug(message),
+				onScriptDetected: () => { needsScripts = true; },
 			});
 		} catch (error) {
 			if (this.destroyed || loadId !== this.loadId) return;
@@ -237,22 +265,35 @@ export class HtmlFrameCard {
 			return;
 		}
 
+		let script: ScriptRevision | null = null;
+		if (needsScripts) {
+			try {
+				script = await identifyScriptRevision(resolvedPath, result.text);
+			} catch (error) {
+				this.deps.debug(`无法计算脚本授权摘要 ${file.path}: ${String(error)}`);
+				script = { path: resolvedPath, digest: "" };
+			}
+		}
 		if (this.destroyed || loadId !== this.loadId) return;
-		this.renderFrame(doc);
+		this.renderFrame({ html: doc, script });
 	}
 
-	private renderFrame(doc: string): void {
+	private renderFrame(doc: RenderedDocument): void {
+		// 替换前停止旧脚本，避免两份页面同时运行。
+		if (this.frame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX) this.teardownFrame();
 		const frame = this.el.ownerDocument.createElement("iframe");
+		const approved = isScriptApproved(this.deps.settings, doc.script);
 		// ADR-0011：必须 createElement + setAttribute，走 innerHTML 会被 DOMPurify 摘掉 allow-same-origin
-		frame.setAttribute("sandbox", FRAME_SANDBOX);
+		frame.setAttribute("sandbox", approved ? SCRIPT_FRAME_SANDBOX : FRAME_SANDBOX);
 		frame.setAttribute("title", this.deps.path);
 		frame.className = "html-frame-iframe";
-		frame.style.height = `${this.initialHeightPx()}px`;
-		frame.setAttribute("srcdoc", doc);
+		this.applyHeight(frame, this.initialHeightPx(approved));
+		frame.setAttribute("srcdoc", doc.html);
 
 		frame.addEventListener("load", () => {
 			if (this.destroyed || (this.pendingFrame !== frame && this.frame !== frame)) return;
-			this.measure(frame);
+			if (approved) this.applyHeight(frame, this.initialHeightPx(true));
+			else this.measure(frame);
 			if (this.pendingFrame === frame) {
 				this.teardownFrame();
 				this.pendingFrame = null;
@@ -260,8 +301,9 @@ export class HtmlFrameCard {
 				this.builtDocument = doc;
 				frame.classList.remove("html-frame-iframe-pending");
 				frame.inert = false;
+				this.updateScriptPrompt(doc, approved);
 			}
-			this.observeResize(frame);
+			if (!approved) this.observeResize(frame);
 		}, { once: true });
 
 		if (this.frame) {
@@ -277,17 +319,34 @@ export class HtmlFrameCard {
 		this.frame = frame;
 		this.builtDocument = doc;
 		this.contentEl.appendChild(frame);
+		this.updateScriptPrompt(doc, approved);
 		this.setState("ready");
 	}
 
-	/** 首次占位高度：有显式 token 用它，否则用最小高度。 */
-	private initialHeightPx(): number {
+	private updateScriptPrompt(doc: RenderedDocument, approved: boolean): void {
+		this.scriptPrompt?.remove();
+		this.scriptPrompt = null;
+		const enable = this.deps.onEnableScripts;
+		if (doc.script && !approved && enable) {
+			this.scriptPrompt = showScriptPrompt(this.surfaceEl, doc.script, (script) => {
+				if (!this.destroyed && this.builtDocument === doc) enable(script);
+			});
+			this.surfaceEl.insertBefore(this.scriptPrompt, this.contentEl);
+		}
+	}
+
+	/** 显式高度优先。隔离源的 iframe 无法测高，直接使用卡片高度上限。 */
+	private initialHeightPx(approved = false): number {
 		const explicit = this.deps.size.height;
 		if (explicit) {
 			const px = resolveLengthToPx(explicit, this.viewport());
 			if (px !== null) return px;
 		}
 		const minPx = resolveLengthToPx(this.deps.settings.minHeight, this.viewport());
+		if (approved) {
+			const maxPx = resolveLengthToPx(this.deps.settings.maxHeight, this.viewport());
+			return Math.max(minPx ?? 120, maxPx ?? REFERENCE_HEIGHT_PX);
+		}
 		return minPx ?? 120;
 	}
 
@@ -557,7 +616,9 @@ export class HtmlFrameCard {
 	private teardownFrame(): void {
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
-		this.builtDocument = "";
+		this.builtDocument = null;
+		this.scriptPrompt?.remove();
+		this.scriptPrompt = null;
 		if (this.frame) {
 			this.removeFrame(this.frame);
 			this.frame = null;

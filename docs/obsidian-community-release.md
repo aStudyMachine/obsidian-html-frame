@@ -1,6 +1,6 @@
 # HTML Frame 发版与上架
 
-本项目从 `dev` 开发，在 GitHub 默认分支 `main` 发布。项目发布要求是桌面端静态 HTML，支持平台和沙箱权限以 [ADR-0017](adr/0017-desktop-static-release.md) 为准。开始前确认本次授权覆盖的提交、推送、发布和门户操作。
+本项目从 `dev` 开发，在 GitHub 默认分支 `main` 发布。支持平台见 [ADR-0017](adr/0017-desktop-static-release.md)，脚本权限见 [ADR-0018](adr/0018-html-script-permission.md)。开始前确认本次授权覆盖的提交、推送、发布和门户操作。
 
 ## 准备发布说明
 

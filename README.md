@@ -66,7 +66,8 @@ Advanced settings cover minimum card height, lazy loading, a file size limit, an
 ## Compatibility and network access
 
 - Supported embeds are local HTML file links such as `![[report.html]]`. Inline HTML and remote page URLs are outside this scope.
-- The card and expanded viewer use a sandboxed iframe for static HTML and CSS. The sandbox blocks scripts, form submissions, and navigation of the host window. For interactive HTML, use **Open in browser**.
+- JavaScript is off by default. When a card or expanded viewer detects JavaScript, choose **Enable for this file** to run the current version of a file you trust. Turning off **Allow HTML scripts** in Advanced settings stops running scripts and clears approvals. Editing an approved HTML file requires approval for the new version.
+- Approved pages run in an isolated iframe. Cards use their specified height or the vault's height limit. For pages that need browser storage, form submissions, or other APIs restricted by the sandbox, use **Open in browser**.
 - Links in rendered content open externally. When printing or exporting to PDF, the card displays a placeholder.
 - HTML Frame has no telemetry or backend. When an embedded file references remote stylesheets, images, fonts, or other resources, the plugin or Obsidian's web renderer may request those resources from their specified hosts. For offline use, keep resources inside the vault and reference them with relative paths.
 
