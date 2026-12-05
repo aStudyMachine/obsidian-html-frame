@@ -14,6 +14,9 @@ export interface HtmlFrameSettings {
 	/** 滚动到视口附近再挂载。 */
 	lazyMount: boolean;
 	autoHideToolbar: boolean;
+	allowHtmlScripts: boolean;
+	/** 按库内路径记录已确认的 HTML 内容摘要。 */
+	approvedScriptFiles: Record<string, string>;
 	/** auto = 跟随 Obsidian。 */
 	language: "auto" | Lang;
 	/** 控制台输出渲染细节。 */
@@ -37,6 +40,8 @@ export const DEFAULT_SETTINGS: HtmlFrameSettings = {
 	minHeight: "120px",
 	lazyMount: true,
 	autoHideToolbar: false,
+	allowHtmlScripts: false,
+	approvedScriptFiles: {},
 	language: "auto",
 	debug: false,
 	appearance: {
@@ -58,6 +63,12 @@ export function migrateSettings(raw: unknown): HtmlFrameSettings {
 		typeof value === "string" && value.trim() !== "" ? value.trim() : fallback;
 
 	const appearanceRaw = (input.appearance && typeof input.appearance === "object" ? input.appearance : {}) as Record<string, unknown>;
+	const allowHtmlScripts = input.allowHtmlScripts === true;
+	const approvals = input.approvedScriptFiles;
+	const approvedScriptFiles = allowHtmlScripts && approvals && typeof approvals === "object" && !Array.isArray(approvals)
+		? Object.fromEntries(Object.entries(approvals).filter(([path, digest]) => /\.html?$/i.test(path)
+			&& typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)))
+		: {};
 
 	return {
 		maxHeight: str(input.maxHeight, DEFAULT_SETTINGS.maxHeight),
@@ -65,6 +76,8 @@ export function migrateSettings(raw: unknown): HtmlFrameSettings {
 		minHeight: str(input.minHeight, DEFAULT_SETTINGS.minHeight),
 		lazyMount: typeof input.lazyMount === "boolean" ? input.lazyMount : DEFAULT_SETTINGS.lazyMount,
 		autoHideToolbar: typeof input.autoHideToolbar === "boolean" ? input.autoHideToolbar : DEFAULT_SETTINGS.autoHideToolbar,
+		allowHtmlScripts,
+		approvedScriptFiles,
 		language:
 			input.language === "zh" || input.language === "en" || input.language === "auto"
 				? input.language
@@ -321,6 +334,11 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const advanced = panel.createEl("details", { cls: "html-frame-settings-details html-frame-settings-section" });
 		advanced.createEl("summary", { text: t("settings.advanced") });
 		const settings = this.plugin.settings;
+		const scriptName = t("settings.allowHtmlScripts.name");
+		new Setting(advanced).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
+			toggle.toggleEl.setAttribute("aria-label", scriptName);
+			toggle.setValue(settings.allowHtmlScripts).onChange((value) => this.plugin.setAllowHtmlScripts(value));
+		});
 
 		this.addText(advanced, t("settings.minHeight.name"), settings.minHeight, (value) => {
 			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;

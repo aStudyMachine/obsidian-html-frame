@@ -6,6 +6,7 @@
 
 import type { FetchText } from "./stylesheets";
 import { inlineStylesheets } from "./stylesheets";
+import { hasExecutableScript, isJavaScriptUrl } from "./script-permission";
 
 /**
  * - `allow-same-origin` 是自动测高的前提（否则 contentDocument 为 null）
@@ -22,13 +23,18 @@ export interface BuildDocOptions {
 	/** 注入的 fetch 实现；单测时可替换。 */
 	fetchText?: FetchText;
 	onError?: (message: string) => void;
+	onScriptDetected?: () => void;
 }
 
-/** 给所有 <a> 补 target 与 rel，保证点链接离开 Obsidian 而不是在卡片里导航。 */
+/** 普通链接交给外部浏览器，脚本链接留在当前沙箱内。 */
 function hardenLinks(doc: Document): void {
-	for (const anchor of doc.querySelectorAll("a[href]")) {
-		anchor.setAttribute("target", "_blank");
-		anchor.setAttribute("rel", "noopener noreferrer");
+	for (const anchor of doc.querySelectorAll("a[href], area[href]")) {
+		if (isJavaScriptUrl(anchor.getAttribute("href") ?? "")) {
+			anchor.setAttribute("target", "_self");
+		} else if (anchor.localName === "a") {
+			anchor.setAttribute("target", "_blank");
+			anchor.setAttribute("rel", "noopener noreferrer");
+		}
 	}
 }
 
@@ -86,6 +92,7 @@ function injectBase(doc: Document, resourcePath: string): void {
 export async function buildFrameDocument(html: string, options: BuildDocOptions): Promise<string> {
 	const parser = new DOMParser();
 	const doc = parser.parseFromString(html, "text/html");
+	if (options.onScriptDetected && hasExecutableScript(doc)) options.onScriptDetected();
 	ensureStructure(doc);
 	normalizeCharset(doc);
 	injectBase(doc, options.resourcePath);

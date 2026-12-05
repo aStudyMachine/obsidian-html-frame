@@ -235,7 +235,7 @@ describe("renderEmbed：正常渲染", () => {
 			return pending!;
 		}, { interval: 0 });
 		expect(first.style.height).toBe("400px");
-		expect(card.documentHtml).toContain("Hello");
+		expect(card.document?.html).toContain("Hello");
 		expect(second.inert).toBe(true);
 		const root = second.contentDocument!.documentElement;
 		Object.defineProperty(root, "scrollHeight", { value: 320 });
@@ -246,7 +246,7 @@ describe("renderEmbed：正常渲染", () => {
 		expect(container.querySelectorAll("iframe")).toHaveLength(1);
 		expect(second.classList.contains("html-frame-iframe-pending")).toBe(false);
 		expect(second.style.height).toBe("320px");
-		expect(card.documentHtml).toContain("Reloaded");
+		expect(card.document?.html).toContain("Reloaded");
 	});
 
 	it("更晚完成的过期读取和过期 iframe 的 load 都不能替换新内容", async () => {
@@ -273,7 +273,7 @@ describe("renderEmbed：正常渲染", () => {
 		expect(pending.getAttribute("srcdoc")).toContain("Newest");
 		pending.dispatchEvent(new Event("load"));
 		expect(container.querySelectorAll("iframe")).toHaveLength(1);
-		expect(card.documentHtml).toContain("Newest");
+		expect(card.document?.html).toContain("Newest");
 	});
 
 	it("从更多菜单编辑源码用当前 leaf 以源码模式打开该 html", async () => {

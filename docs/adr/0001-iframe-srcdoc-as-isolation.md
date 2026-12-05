@@ -18,7 +18,7 @@
 嵌入目标是库内 HTML 文件，通过 `srcdoc` 将内容写入 `iframe`。文件引用的资源仍可能发起请求，详见[网络访问说明](../../README.zh-CN.md#网络访问)。
 
 - 文件内容读取用 `vault.readBinary` → `TextDecoder`，再解析 HTML 注入 `<base href>`（指向 `getResourcePath(file)`），让相对引用的图片、字体、`@import` 能解析。
-- 沙箱保留 `allow-same-origin` 供父文档测高，禁止执行脚本。完整的 token 列表见 [ADR-0017](0017-desktop-static-release.md)。
+- 默认沙箱保留 `allow-same-origin` 供父文档测高，禁止执行脚本。脚本授权后的沙箱见 [ADR-0018](0018-html-script-permission.md)。
 - 设置 `color-scheme` 跟随 Obsidian 的明暗，保证表单控件与滚动条不刺眼（见 ADR-0005）。
 
 ## 为什么 sandbox 必须留 `allow-same-origin`
@@ -32,10 +32,10 @@
 | sandbox 值 | 能测高 | 内容可执行 JS | 内容能碰宿主 |
 | --- | --- | --- | --- |
 | 保留 `allow-same-origin`，省略 `allow-scripts`（本方案） | 是 | 否 | 否 |
-| 空（不给任何 token） | 否 | 否 | 否 |
+| `allow-scripts allow-popups`（单独授权后） | 否 | 是 | 否 |
 | `allow-scripts allow-same-origin` | 是 | 是 | **是** |
 
-同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。固定沙箱保留父窗口测高所需的同源权限，卡片与展开查看器共用这组权限。
+同时启用 `allow-scripts` 和 `allow-same-origin` 会允许嵌入页脚本访问同源宿主。卡片与展开查看器根据授权选用同一套沙箱规则。
 
 ## 后果
 

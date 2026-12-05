@@ -53,6 +53,13 @@ const TEXT: Record<string, Entry> = {
 	"degraded.retry": { zh: "重试", en: "Retry" },
 
 	// 提示
+	"scripts.prompt": {
+		zh: "此页面包含 JavaScript，部分交互可能需要启用。请确认你信任此文件及其加载的内容。",
+		en: "Some interactions require JavaScript. Enable it only if you trust this file and the content it loads.",
+	},
+	"scripts.enableFile": { zh: "为此文件启用", en: "Enable for this file" },
+	"scripts.saveFailed": { zh: "无法保存 HTML 脚本设置。", en: "Could not save HTML script settings." },
+	"scripts.unavailable": { zh: "无法验证当前 HTML 内容，脚本仍处于禁用状态。", en: "Could not verify this HTML file. Its scripts remain disabled." },
 	"notice.conflict": {
 		zh: "检测到 Embed HTML 已启用，HTML Frame 已暂停渲染。要使用 HTML Frame，请禁用 Embed HTML 后重新打开笔记。",
 		en: "HTML Frame has paused rendering because Embed HTML is enabled. To use HTML Frame, disable Embed HTML and reopen the note.",
@@ -71,6 +78,11 @@ const TEXT: Record<string, Entry> = {
 	"settings.custom": { zh: "自定义", en: "Custom" },
 	"settings.custom.name": { zh: "自定义{name}", en: "Custom {name}" },
 	"settings.advanced": { zh: "进阶设置", en: "Advanced settings" },
+	"settings.allowHtmlScripts.name": { zh: "允许 HTML 执行脚本", en: "Allow HTML scripts" },
+	"settings.allowHtmlScripts.desc": {
+		zh: "每个 HTML 文件须单独确认，文件内容变更后需再次确认。关闭后会清除当前库的全部授权。",
+		en: "Approve each HTML file individually. Changes to the file require fresh approval. Turning this off clears all approvals in this vault.",
+	},
 	"agentSkill.title": { zh: "安装或更新 Agent Skill", en: "Install or update Agent Skill" },
 	"agentSkill.description": {
 		zh: "将 HTML Frame 维护 Skill 安装到当前库，供 Agent 编辑和排查本地 HTML 嵌入。",

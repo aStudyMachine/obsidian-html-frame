@@ -25,5 +25,5 @@ frame.setAttribute("srcdoc", doc);
 
 ## 后果
 
-- 卡片和展开查看器分别构造 iframe，共用 [`FRAME_SANDBOX`](../../src/render/iframe.ts)。权限的取舍见 [ADR-0017](0017-desktop-static-release.md)。
-- 新增 iframe 属性时沿用 DOM API。保留 `allow-same-origin`，让父窗口可以自动测高。
+- 卡片和展开查看器分别构造 iframe，按 [ADR-0018](0018-html-script-permission.md) 选择沙箱权限。
+- 新增 iframe 属性时沿用 DOM API。静态 iframe 通过 `allow-same-origin` 让父窗口自动测高。

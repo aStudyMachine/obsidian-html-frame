@@ -2,6 +2,48 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildFrameDocument, FRAME_SANDBOX } from "../../src/render/iframe";
 
+describe("JavaScript 提示检测", () => {
+	it.each([
+		'<script>document.body.hidden = true;</script>',
+		'<script type="module" src="demo.js"></script>',
+		'<script type="application/javascript" src="demo.js"></script>',
+		'<svg><script>alert(1)</script></svg>',
+		'<button onclick="this.hidden = true">切换</button>',
+		'<a href="java&#9;script:void(0)">切换</a>',
+	])("检测待执行的 JavaScript：%s", async (html) => {
+		let detected = false;
+		await buildFrameDocument(html, { resourcePath: "app://vault/demo.html", onScriptDetected: () => { detected = true; } });
+		expect(detected).toBe(true);
+	});
+
+	it.each([
+		'<p>需要启用 JavaScript</p>',
+		'<!-- <script>alert(1)</script> -->',
+		'<template><script>alert(1)</script></template>',
+		'<body><noscript><button onclick="alert(1)">静态提示</button></noscript></body>',
+		'<script type="application/ld+json">{"example":true}</script>',
+		'<script type="importmap">{"imports":{}}</script>',
+		'<script nomodule src="fallback.js"></script>',
+		'<script> </script>',
+		'<div oncustom="not a real event handler"></div>',
+	])("静态内容不弹提示：%s", async (html) => {
+		let detected = false;
+		await buildFrameDocument(html, { resourcePath: "app://vault/demo.html", onScriptDetected: () => { detected = true; } });
+		expect(detected).toBe(false);
+	});
+});
+
+it("序列化后外部样式内容仍留在 style 标签内", async () => {
+	const result = await buildFrameDocument('<link rel="stylesheet" href="theme.css"><style>@import "print.css";</style>', {
+		resourcePath: "app://vault/demo.html",
+		fetchText: async () => 'body::after { content: "</StYlE ><p>CSS text</p>" }',
+	});
+	const doc = new DOMParser().parseFromString(result, "text/html");
+	expect(doc.querySelector("p")).toBeNull();
+	expect([...doc.querySelectorAll("style")].map((style) => style.textContent))
+		.toEqual(Array(2).fill('body::after { content: "\\3c /StYlE ><p>CSS text</p>" }'));
+});
+
 it("沙箱保留测高和外部链接权限", () => {
 	expect(FRAME_SANDBOX).toBe("allow-same-origin allow-popups allow-popups-to-escape-sandbox");
 });
@@ -40,7 +82,7 @@ describe("buildFrameDocument", () => {
 		expect(out).toContain("<body");
 	});
 
-	it("给所有 <a> 补 target=_blank 与 rel", async () => {
+	it("给普通 <a> 补 target=_blank 与 rel", async () => {
 		const out = await buildFrameDocument(
 			'<html><body><a href="https://example.com">x</a><a href="#local">y</a></body></html>',
 			{ resourcePath },
@@ -51,6 +93,12 @@ describe("buildFrameDocument", () => {
 			expect(tag).toContain('target="_blank"');
 			expect(tag).toContain('rel="noopener noreferrer"');
 		}
+	});
+
+	it("脚本链接留在当前 iframe", async () => {
+		const out = await buildFrameDocument('<a href="java&#9;script:void(0)" target="_blank">切换</a>', { resourcePath });
+		const doc = new DOMParser().parseFromString(out, "text/html");
+		expect(doc.querySelector("a")?.target).toBe("_self");
 	});
 
 	it("原文档有 doctype 时保留（且只有一个）", async () => {

@@ -14,7 +14,7 @@
 
 ## 编码风格
 
-沿用现有风格。TypeScript 和 CSS 使用制表符缩进，TypeScript 字符串使用双引号，语句以分号结尾。文件名用短横线分隔，函数名用小驼峰，类名用大驼峰，CSS 选择器使用 `.html-frame-*` 前缀。界面文案集中放在 `src/i18n.ts`，代码注释使用中文。通过 Obsidian API 访问库文件，卡片和查看器共用的 iframe 沙箱保持禁用脚本。
+沿用现有风格。TypeScript 和 CSS 使用制表符缩进，TypeScript 字符串使用双引号，语句以分号结尾。文件名用短横线分隔，函数名用小驼峰，类名用大驼峰，CSS 选择器使用 `.html-frame-*` 前缀。界面文案集中放在 `src/i18n.ts`，代码注释使用中文。通过 Obsidian API 访问库文件。修改脚本检测、授权或 iframe 权限前读 [ADR-0018](docs/adr/0018-html-script-permission.md)，脚本 iframe 始终使用不透明源。
 
 ## 测试
 

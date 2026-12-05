@@ -95,15 +95,11 @@ token 里用 `|` 分隔多个声明也行（`|width: 50%|height: 300px`），插
 
 ## 安全说明
 
-HTML 在 `iframe` 中渲染，支持静态内容和 CSS。沙箱属性固定为：
+JavaScript 默认关闭。卡片或展开查看器检测到 JavaScript 时会显示「为此文件启用」。点击后，插件允许当前版本的 HTML 执行脚本。同一个库里的其他文件分别授权，修改 HTML 后也需要重新确认。关闭进阶设置中的「允许 HTML 执行脚本」会立即停止脚本并清空已有授权。
 
-```
-allow-same-origin allow-popups allow-popups-to-escape-sandbox
-```
+启用脚本前请确认你信任该 HTML 和它加载的内容。脚本在独立的 iframe 中运行。启用脚本的卡片使用指定高度，未指定时使用库内卡片高度上限。需要浏览器存储、表单提交或其他受沙箱限制的功能时，可通过工具条在系统浏览器中打开。
 
-插件用 `allow-same-origin` 读取文档高度。沙箱阻止脚本执行、表单提交和宿主窗口导航，卡片和展开查看器都使用相同设置。需要交互的 HTML 可通过工具条在系统浏览器中打开。
-
-内容里的 `<a>` 链接在解析阶段被补上 `target="_blank"` 与 `rel="noopener noreferrer"`，一律交给系统浏览器，不会在 Obsidian 里打开。
+内容中的普通 `<a>` 链接在解析阶段被补上 `target="_blank"` 与 `rel="noopener noreferrer"`。
 
 **不支持的**：打印 / 导出 PDF。打印时卡片显示一行提示，让读者用外部打开看。iframe 的内容排版与纸面无关，强行打印只会出乱码式的截断。
 

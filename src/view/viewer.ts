@@ -1,5 +1,8 @@
 import { App, Modal, setIcon, setTooltip } from "obsidian";
 import { t } from "../i18n";
+import type { HtmlFrameSettings } from "../settings";
+import { FRAME_SANDBOX } from "../render/iframe";
+import { isScriptApproved, SCRIPT_FRAME_SANDBOX, showScriptPrompt, type RenderedDocument, type ScriptRevision } from "../render/script-permission";
 
 /** 窗口允许的最小尺寸（px）。沿用 clean-mermaid 的口径。 */
 const VIEWER_MIN_WIDTH = 480;
@@ -27,24 +30,30 @@ type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 export interface ViewerOptions {
 	title: string;
-	/** 已构建好的完整文档（与卡片用的是同一份）。 */
-	documentHtml: string;
-	sandbox: string;
+	document: RenderedDocument;
+	settings: HtmlFrameSettings;
+	onEnableScripts: (script: ScriptRevision) => void;
+	onClose: () => void;
 }
 
 /**
- * 展开查看器：铺满视口的浮层，内容与卡片同源，可拖八条边改大小。
+ * 展开查看器：铺满视口的浮层，复用卡片的文档，可拖八条边改大小。
  *
  * 关闭方式三条并存（ADR-0010）：Esc、点遮罩、右上角 × 。
  */
 export class HtmlFrameViewerModal extends Modal {
 	private readonly options: ViewerOptions;
+	private body: HTMLElement | null = null;
 	private frame: HTMLIFrameElement | null = null;
 	private resizeState: ResizeState | null = null;
 
 	constructor(app: App, options: ViewerOptions) {
 		super(app);
 		this.options = options;
+	}
+
+	get scriptPath(): string | undefined {
+		return this.options.document.script?.path;
 	}
 
 	onOpen(): void {
@@ -67,14 +76,8 @@ export class HtmlFrameViewerModal extends Modal {
 		closeButton.addEventListener("click", () => this.close());
 
 		// 内容
-		const body = modalEl.createDiv({ cls: "html-frame-modal-body" });
-		const frame = document.createElement("iframe");
-		frame.setAttribute("sandbox", this.options.sandbox);
-		frame.setAttribute("title", this.options.title);
-		frame.className = "html-frame-modal-iframe";
-		frame.setAttribute("srcdoc", this.options.documentHtml);
-		body.appendChild(frame);
-		this.frame = frame;
+		this.body = modalEl.createDiv({ cls: "html-frame-modal-body" });
+		this.refreshScriptPermission();
 
 		this.buildResizeHandles();
 
@@ -101,14 +104,39 @@ export class HtmlFrameViewerModal extends Modal {
 
 	onClose(): void {
 		this.resizeState = null;
-		if (this.frame) {
-			// 先置空 srcdoc 再移除，否则浮层里的定时器/媒体会继续跑（ADR-0010）
-			this.frame.setAttribute("srcdoc", "");
-			this.frame.remove();
-			this.frame = null;
-		}
+		this.removeFrame();
+		this.body = null;
 		this.contentEl.empty();
 		this.modalEl.empty();
+		this.options.onClose();
+	}
+
+	refreshScriptPermission(): void {
+		const body = this.body;
+		if (!body) return;
+		const { html, script } = this.options.document;
+		const approved = isScriptApproved(this.options.settings, script);
+		const sandbox = approved ? SCRIPT_FRAME_SANDBOX : FRAME_SANDBOX;
+		if (this.frame?.getAttribute("sandbox") === sandbox) return;
+
+		this.removeFrame();
+		body.empty();
+		if (script && !approved) showScriptPrompt(body, script, this.options.onEnableScripts);
+		const frame = body.ownerDocument.createElement("iframe");
+		frame.setAttribute("sandbox", sandbox);
+		frame.setAttribute("title", this.options.title);
+		frame.className = "html-frame-modal-iframe";
+		frame.setAttribute("srcdoc", html);
+		body.appendChild(frame);
+		this.frame = frame;
+	}
+
+	private removeFrame(): void {
+		if (!this.frame) return;
+		// 先置空 srcdoc 再移除，避免定时器/媒体继续跑（ADR-0010）。
+		this.frame.setAttribute("srcdoc", "");
+		this.frame.remove();
+		this.frame = null;
 	}
 
 	private viewportMaxSize(): { maxW: number; maxH: number } {
