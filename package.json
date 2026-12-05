@@ -1,6 +1,6 @@
 {
   "name": "obsidian-html-frame",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Render HTML files embedded in your notes as framed cards with automatic height and a resizable expanded viewer.",
   "main": "main.js",
   "scripts": {

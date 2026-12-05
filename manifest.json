@@ -1,7 +1,7 @@
 {
   "id": "html-frame",
   "name": "HTML Frame",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.15.0",
   "description": "Render HTML files embedded in your notes as framed cards with automatic height and a resizable expanded viewer.",
   "author": "Marcus Wu",
