@@ -79,14 +79,18 @@ const TEXT: Record<string, Entry> = {
 	"agentSkill.open": { zh: "预览安装", en: "Preview install" },
 	"agentSkill.target": { zh: "目标库：{vault}", en: "Destination vault: {vault}" },
 	"agentSkill.includeInstructions": {
-		zh: "在库根 {path} 中加入 Skill 指令（保留已有标记块）",
-		en: "Add a skill instruction to the vault’s root {path} (preserve any existing marked block)",
+		zh: "在库根 {path} 写入当前界面语言的 Skill 指令",
+		en: "Write the skill instruction in the current interface language to the vault’s root {path}",
 	},
 	"agentSkill.confirm": { zh: "安装或更新", en: "Install or update" },
 	"agentSkill.overwrite": { zh: "覆盖安装", en: "Overwrite and install" },
 	"agentSkill.overwriteNotice": {
 		zh: "确认后将用下方预览内容替换现有的 SKILL.md。",
 		en: "Confirm to replace the existing SKILL.md with the previewed contents below.",
+	},
+	"agentSkill.replaceInstructionsNotice": {
+		zh: "确认后将用下方预览内容替换 {path} 中已有的 HTML Frame 指令块。",
+		en: "Confirm to replace the existing HTML Frame instruction block in {path} with the previewed contents below.",
 	},
 	"agentSkill.done": { zh: "HTML Frame 维护 Skill 已就绪。", en: "The HTML Frame maintenance skill is ready." },
 	"agentSkill.doneWithInstructions": {

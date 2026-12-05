@@ -6,7 +6,7 @@ import { reveal } from "../lib/obsidian.mjs";
 
 export const slug = "agent-skill";
 export const name = "Agent Skill 安装";
-export const items = "预览取消 / 独立安装 / 中英库根指令 / 覆盖手工旧版并保留自定义指令";
+export const items = "预览取消 / 独立安装 / 中英库根指令与重装切换语言 / 覆盖手工旧版";
 
 const form = "document.querySelector('.html-frame-agent-skill')";
 const checkbox = `${form}?.querySelector('input[type=checkbox]')`;
@@ -81,20 +81,33 @@ export async function run({ page, vault }) {
 	const block = await includeInstructions(page);
 	assert.match(block, /Read the \[HTML Frame maintenance skill\]/);
 	assert.match(block, /\.agents\/skills\/html-frame-maintenance\/SKILL\.md/);
+	assert.equal(await page.ev(`${install}.textContent`), "Install or update");
 	await confirm(page);
 	assert.equal(await readFile(instructions, "utf8"), existing + "\r\n" + block.replace(/\n/g, "\r\n") + "\r\n");
 
-	const customized = existing + "\r\n" + block.replace("Read the", "Always read the") + "\r\n";
-	const legacySkill = "---\nname: html-frame-maintenance\n---\n\n# 旧版说明\n";
+	const suffix = "\r\n\r\n## 其他规则\r\n请保留这段内容。\r\n";
+	const customized = existing + "\r\n" + block.replace("Read the", "Always read the").replace(/\n/g, "\r\n") + suffix;
 	await writeFile(instructions, customized, "utf8");
-	await writeFile(skill, legacySkill, "utf8");
 	await changeLanguage(page, "zh");
 	await openPreview(page);
+	assert.equal(await page.ev(`${install}.textContent`), "安装或更新");
+	assert.equal(await includeInstructions(page), chineseBlock);
 	assert.equal(await page.ev(`${install}.textContent`), "覆盖安装");
-	assert.match(await page.ev(`${form}.querySelector('p:nth-of-type(2):not([hidden])')?.textContent`), /替换现有的 SKILL\.md/);
+	assert.match(await page.ev(`[...${form}.querySelectorAll('p:not([hidden])')].at(-1)?.textContent`), /替换 AGENTS\.md 中已有的 HTML Frame 指令块/);
+	assert.equal(await readFile(instructions, "utf8"), customized);
+	await confirm(page);
+	assert.equal(await readFile(instructions, "utf8"), existing + "\r\n" + chineseBlock.replace(/\n/g, "\r\n") + suffix);
+	assert.equal(await readFile(skill, "utf8"), skillPreview);
+
+	const legacySkill = "---\nname: html-frame-maintenance\n---\n\n# 旧版说明\n";
+	await writeFile(skill, legacySkill, "utf8");
+	await changeLanguage(page, "en");
+	await openPreview(page);
+	assert.equal(await page.ev(`${install}.textContent`), "Overwrite and install");
+	assert.match(await page.ev(`${form}.querySelector('p:nth-of-type(2):not([hidden])')?.textContent`), /replace the existing SKILL\.md/);
 	assert.equal(await readFile(skill, "utf8"), legacySkill);
-	assert.match(await includeInstructions(page), /Always read the/);
+	assert.equal(await includeInstructions(page), block);
 	await confirm(page);
 	assert.equal(await readFile(skill, "utf8"), skillPreview);
-	assert.equal(await readFile(instructions, "utf8"), customized);
+	assert.equal(await readFile(instructions, "utf8"), existing + "\r\n" + block.replace(/\n/g, "\r\n") + suffix);
 }

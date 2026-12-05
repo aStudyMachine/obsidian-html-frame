@@ -27,6 +27,7 @@ interface InstallPlan {
 	skill: FileChange;
 	instructions?: FileChange;
 	instructionsPreview?: string;
+	replacesInstructions?: boolean;
 }
 
 export type AgentSkillIssue = "skillConflict" | "instructionsConflict" | "stale" | "busy" | "readFailed" | "writeFailed" | "instructionsFailed";
@@ -50,8 +51,10 @@ async function readFile(adapter: DataAdapter, path: string): Promise<string | nu
 	return adapter.read(path);
 }
 
-function prepareInstructions(before: string | null, language: Lang): { change: FileChange; preview: string } {
+function prepareInstructions(before: string | null, language: Lang): { change: FileChange; preview: string; replacesBlock?: boolean } {
 	const original = before ?? "";
+	const preview = INSTRUCTIONS_PREVIEWS[language];
+	const newline = original.includes("\r\n") ? "\r\n" : "\n";
 	const lines = normalize(original).split("\n");
 	const start = lines.findIndex((line) => line.trim() === BLOCK_START);
 	const end = lines.findIndex((line) => line.trim() === BLOCK_END);
@@ -61,16 +64,23 @@ function prepareInstructions(before: string | null, language: Lang): { change: F
 		if (starts !== 1 || ends !== 1 || start < 0 || end <= start) {
 			throw new AgentSkillError("instructionsConflict");
 		}
+		const blockStart = original.indexOf(BLOCK_START);
+		const blockEnd = original.indexOf(BLOCK_END) + BLOCK_END.length;
+		const previousBlock = original.slice(blockStart, blockEnd);
+		const replacesBlock = normalize(previousBlock) !== preview;
+		const blockNewline = previousBlock.match(/\r\n?|\n/)?.[0] ?? newline;
+		const after = replacesBlock
+			? original.slice(0, blockStart) + preview.replace(/\n/g, blockNewline) + original.slice(blockEnd)
+			: original;
 		return {
-			change: { path: INSTRUCTIONS_PATH, before, after: original },
-			preview: lines.slice(start, end + 1).join("\n"),
+			change: { path: INSTRUCTIONS_PATH, before, after },
+			preview,
+			replacesBlock,
 		};
 	}
-	const newline = original.includes("\r\n") ? "\r\n" : "\n";
 	const separator = !normalize(original) || /(?:\r?\n){2}$/.test(original)
 		? ""
 		: original.endsWith("\n") ? newline : newline + newline;
-	const preview = INSTRUCTIONS_PREVIEWS[language];
 	const block = preview.replace(/\n/g, newline);
 	return {
 		change: { path: INSTRUCTIONS_PATH, before, after: original + separator + block + newline },
@@ -83,8 +93,8 @@ export async function prepareAgentSkill(adapter: DataAdapter, includeInstruction
 		const before = await readFile(adapter, SKILL_PATH);
 		const skill = { path: SKILL_PATH, before, after: SKILL_PREVIEW };
 		if (!includeInstructions) return { skill };
-		const { change, preview } = prepareInstructions(await readFile(adapter, INSTRUCTIONS_PATH), language);
-		return { skill, instructions: change, instructionsPreview: preview };
+		const { change, preview, replacesBlock } = prepareInstructions(await readFile(adapter, INSTRUCTIONS_PATH), language);
+		return { skill, instructions: change, instructionsPreview: preview, replacesInstructions: replacesBlock };
 	} catch (error) {
 		if (error instanceof AgentSkillError) throw error;
 		throw new AgentSkillError("readFailed");

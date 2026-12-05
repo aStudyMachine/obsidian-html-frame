@@ -20,6 +20,10 @@ export class AgentSkillModal extends Modal {
 		const option = form.createEl("label");
 		const include = option.createEl("input", { type: "checkbox" });
 		option.createSpan({ text: t("agentSkill.includeInstructions", { path: INSTRUCTIONS_PATH }) });
+		const replaceInstructionsNotice = form.createEl("p", {
+			text: t("agentSkill.replaceInstructionsNotice", { path: INSTRUCTIONS_PATH }),
+		});
+		replaceInstructionsNotice.hidden = true;
 		const instructions = form.createEl("pre", { attr: { tabindex: "0", "aria-label": INSTRUCTIONS_PATH } });
 		instructions.hidden = true;
 		const error = form.createDiv({ cls: "html-frame-agent-skill-error", attr: { role: "alert" } });
@@ -45,13 +49,15 @@ export class AgentSkillModal extends Modal {
 			include.disabled = install.disabled = true;
 			instructions.hidden = true;
 			overwriteNotice.hidden = true;
+			replaceInstructionsNotice.hidden = true;
 			install.textContent = t("agentSkill.confirm");
 			error.textContent = "";
 			try {
 				plan = await prepareAgentSkill(adapter, include.checked, language);
 				const overwritesSkill = plan.skill.before !== null && plan.skill.before !== plan.skill.after;
 				overwriteNotice.hidden = !overwritesSkill;
-				if (overwritesSkill) install.textContent = t("agentSkill.overwrite");
+				replaceInstructionsNotice.hidden = !plan.replacesInstructions;
+				if (overwritesSkill || plan.replacesInstructions) install.textContent = t("agentSkill.overwrite");
 				instructions.textContent = plan.instructionsPreview ?? "";
 				instructions.hidden = !plan.instructions;
 			} catch (failure) {

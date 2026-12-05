@@ -61,18 +61,22 @@ describe("库内 Agent Skill 安装", () => {
 		expect(files.get(INSTRUCTIONS_PATH)).toBe(original + "\r\n" + instructionPreviewZh.replace(/\n/g, "\r\n") + "\r\n");
 	});
 
-	it("使用中文界面更新 Skill 时逐字保留自定义英文指令块，重复安装不写文件", async () => {
-		const original = "# 其他规则\r\n\r\n" + instructionPreviewEn.replace("Read the", "Always read the").replace(/\n/g, "\r\n");
+	it("按界面语言原位更新已有指令块，保留块外原文，相同语言重装不写文件", async () => {
+		const prefix = "\uFEFF# 库规则\r\n\r\n";
+		const suffix = "\r\n\r\n## 其他规则\n保留原文。  ";
+		const original = prefix + instructionPreviewEn.replace("Read the", "Always read the").replace(/\n/g, "\r\n") + suffix;
+		const expected = prefix + instructionPreviewZh.replace(/\n/g, "\r\n") + suffix;
 		const { adapter, files, io } = makeAdapter({
-			[SKILL_PATH]: SKILL_PREVIEW.replace("Maintain HTML Frame Cards", "Old title"),
+			[SKILL_PATH]: SKILL_PREVIEW,
 			[INSTRUCTIONS_PATH]: original,
 		});
 		const plan = await prepareAgentSkill(adapter, true, "zh");
-		expect(plan.instructionsPreview).toContain("Always read the");
+		expect(plan.instructionsPreview).toBe(instructionPreviewZh);
+		expect(files.get(INSTRUCTIONS_PATH)).toBe(original);
 		await installAgentSkill(adapter, plan);
 		await installAgentSkill(adapter, await prepareAgentSkill(adapter, true, "zh"));
 		expect(files.get(SKILL_PATH)).toBe(SKILL_PREVIEW);
-		expect(files.get(INSTRUCTIONS_PATH)).toBe(original);
+		expect(files.get(INSTRUCTIONS_PATH)).toBe(expected);
 		expect(io.process).toHaveBeenCalledTimes(1);
 		expect(io.write).toHaveBeenCalledTimes(1);
 		expect(files.size).toBe(2);
@@ -120,11 +124,12 @@ describe("库内 Agent Skill 安装", () => {
 	});
 
 	it("确认前 AGENTS.md 被外部编辑时，不写 Skill 或指令", async () => {
-		const { adapter, files } = makeAdapter({ [INSTRUCTIONS_PATH]: "原文" });
-		const plan = await prepareAgentSkill(adapter, true, "en");
-		files.set(INSTRUCTIONS_PATH, "外部编辑");
+		const { adapter, files } = makeAdapter({ [INSTRUCTIONS_PATH]: instructionPreviewEn });
+		const plan = await prepareAgentSkill(adapter, true, "zh");
+		const edited = instructionPreviewEn + "\n\n外部编辑";
+		files.set(INSTRUCTIONS_PATH, edited);
 		await expect(installAgentSkill(adapter, plan)).rejects.toMatchObject({ issue: "stale" });
-		expect(Object.fromEntries(files)).toEqual({ [INSTRUCTIONS_PATH]: "外部编辑" });
+		expect(Object.fromEntries(files)).toEqual({ [INSTRUCTIONS_PATH]: edited });
 	});
 
 	it("暂存后目标已被创建时，保留目标并清理暂存文件", async () => {
