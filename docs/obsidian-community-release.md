@@ -4,7 +4,7 @@
 
 ## 准备发布说明
 
-在候选提交中写好 `docs/release-notes/<版本>.md`，文件名与 `manifest.json` 的版本一致。以 `## English` 和 `## 简体中文` 分节，按新增、变更、修复、兼容性的顺序写用户可感知的变化，省略空节。兼容性以该版本实际支持的最低 Obsidian 版本和平台为准。[0.1.1 示例](release-notes/0.1.1.md)
+在候选提交中写好 `docs/release-notes/<版本>.md`，文件名与 `manifest.json` 的版本一致。以 `## English` 和 `## 简体中文` 分节，按新增、变更、修复、兼容性的顺序写用户可感知的变化，省略空节。兼容性以该版本实际支持的最低 Obsidian 版本和平台为准。`CHANGELOG.md` 维护简明版本索引。[0.1.2 示例](release-notes/0.1.2.md)
 
 补写已发布版本的正文时，用 `gh release edit <版本> --notes-file docs/release-notes/<版本>.md`，随后回读公开页面并核对 tag 和安装附件仍指向原版本。
 
@@ -36,10 +36,18 @@ gh attestation verify <文件> --repo aStudyMachine/obsidian-html-frame --signer
 
 ## 正式审核与客户端验收
 
-- 首次上架用 `New plugin`，使用已关联仓库的 Obsidian 账号提交。已有条目时等待目标版本的正式审核，必要时在条目管理页执行 `Check for new releases`。记录目标版本的审核 `Completed`、错误数、警告与建议，以及 `Build verification` 结果。零 `Error` 且构建验证通过后，根据门户状态完成 `Publish` 并核对[公开条目](https://community.obsidian.md/plugins/html-frame)。[官方审核说明](https://docs.obsidian.md/community-directory/manage-entry)
-- 在隔离测试库的社区插件界面搜索、安装并启用目标版本。打开一篇包含 HTML 嵌入的笔记，核对卡片和展开查看器。应用内搜不到时，先看[官方目录镜像原始数据](https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json)是否已有 `id: html-frame` 和 `repo: aStudyMachine/obsidian-html-frame`，记录公开页面、镜像和客户端安装各自的结果。
-- 等待镜像同步时，可以用隔离测试库调用桌面版 Obsidian 的内部安装器 `app.plugins.installPlugin(repo, version, entry)`，验证正式资产下载、启用、卡片渲染和展开查看器。记录内部安装器的验收结果，将 Browse 搜索安装标记为待验。桌面宿主可能在安装后的 `main.js` 末尾追加一行 `/* nosourcemap */`，产物哈希和证明以从 Release 下载的原始文件为准。[Sub Page 的同类验证记录](https://github.com/aStudyMachine/sub-page/blob/main/docs/obsidian-community-release.md)
+- 首次上架用 `New plugin`，使用已关联仓库的 Obsidian 账号提交。已有条目时等待目标版本的正式审核，必要时从条目管理页执行一次 `Check for new releases`，然后回管理页查看报告。记录目标版本的审核 `Completed`、错误数、警告与建议，以及 `Build verification` 结果。零 `Error` 且构建验证通过后核对公开版本。若门户仍要求 `Publish`，按本次授权完成操作。[公开条目](https://community.obsidian.md/plugins/html-frame) · [官方审核说明](https://docs.obsidian.md/community-directory/manage-entry)
+- 在用于验收的版本检出中预先构建并生成样例库。在装有 Obsidian 的 Windows 上运行以下命令。脚本创建一次性配置和测试库，先卸载本地引导构建，再通过社区插件 Browse 搜索、下载、启用和核对目标版本。脚本确认磁盘上的三个文件、宿主运行版本，并复用查看器 E2E 验证实际渲染。
+
+```powershell
+npm run build
+npm run gen-vault
+npm run release:verify-install -- <版本>
+```
+
+- 应用内搜不到时，查公开页面和官方目录镜像是否已有 `html-frame` 条目。等待目录同步期间，可运行 `npm run release:verify-install -- <版本> --host-install`，使用桌面宿主的内部安装器验证正式版本下载和运行，并记录 Browse 待验。[官方目录镜像](https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json)
+- 安装后的 `main.js` 可能附有宿主写入的 `/* nosourcemap */`。产物哈希和构建证明以从 Release 下载的原始文件为准。
 
 ## 验收记录示例
 
-`0.1.1` 的发布提交是 `98172df11bc0f568747202fd14d30d360754945b`，校验清单 SHA-256 是 `dc2dd6796e6dedd4dfbfaa47409d645db36ce0c280ee57eccffc1c8a9e1e5b29`。预审零 `Error`，正式审核 `Completed`、零 `Error`，有 6 组警告和 3 项建议，门户复现了 `main.js` 的原始字节。三个附件已核对哈希和证明，隔离库内的宿主安装器验证通过。验收时 Browse 搜索仍待目录同步。[Dry run](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/46817171437) · [发布运行](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/46817303132) · [GitHub Release](https://github.com/aStudyMachine/obsidian-html-frame/releases/tag/0.1.1)
+`0.1.2` 的发布提交是 `80ca1600e71a6d939197f9b06a3e76e12c8c3d24`，校验清单 SHA-256 是 `326332a142bc64d00e45a0da61dcf9f27402afe08a7c2366638c7f1477ccfe6a`。预审零 `Error`。正式审核 `Completed`、零 `Error`，有 6 组警告和 3 项建议，门户复现了 `main.js` 的原始字节。三个附件已核对哈希和构建证明。公开目录自动更新到 `0.1.2`。在 Windows Obsidian 1.15.0 的隔离库中，Browse 与宿主安装器均通过下载、启用和渲染验收。[Dry run](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/47521385003) · [发布运行](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/47521468846) · [GitHub Release](https://github.com/aStudyMachine/obsidian-html-frame/releases/tag/0.1.2)

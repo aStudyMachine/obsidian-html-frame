@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Move the card toolbar above the HTML, add an auto-hide option, and move Refresh and Edit source into More.
+- Install or update the maintenance skill from settings, with optional localized instructions in the vault's root `AGENTS.md`.
+- Allow JavaScript for trusted HTML files after approval of each file version. Scripts are off by default.
+
+See the [bilingual release notes](docs/release-notes/0.1.2.md).
+
 ## 0.1.1
 
 - Remove the duplicate title from the settings page.

@@ -343,6 +343,12 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：用 `mkdtempSync` 为每次备份创建独立目录。回滚时按部署输出中该目标对应的备份路径定位，见 [备份回归测试](../tests/scripts/deploy-artifacts.test.ts)。
 
+### 4.3 重装后 `AGENTS.md` 指令仍为英文
+
+**现象**：Vault 上的 `main.js` 和本地构建哈希一致，重装后，根 `AGENTS.md` 的英文指令仍在。曾确认当时的安装器只对首次追加的指令选择语言，直接保留已有标记块。
+
+**对策**：先确认运行中的插件已经重载。用 HTML Frame 设置页的界面语言和勾选 `AGENTS.md` 后的指令预览判断本次安装会写什么。当前安装器每次都选模板，确认覆盖后只更新唯一的标记块。若预览仍显示旧文案，检查运行版本与有效界面语言。预览命中预期语言后，检查是否勾选并完成覆盖安装。回归用例需要以另一语言已安装的指令块作为起点。[安装器决策](adr/0014-host-api-only.md) · [中英切换 E2E](../tests/e2e/cases/agent-skill.e2e.mjs)
+
 ## 5. GitHub 发版
 
 ### 5.1 从干净检出计算本地候选包校验值
@@ -386,3 +392,16 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **现象**：`0.1.1` 的公开条目已可访问，Obsidian 内 Browse 一度搜不到。隔离库的宿主安装器可下载并启用正式版本，宿主会对 `main.js` 加入 `/* nosourcemap */` 尾缀。
 
 **对策**：先看公开条目和官方镜像，再报告 Browse 搜索是否可用。使用宿主安装器验收时记下版本、安装入口和渲染结果。Release 构建证明和哈希使用原始下载文件。[客户端验收步骤](obsidian-community-release.md#正式审核与客户端验收)
+
+在 Windows Obsidian 1.15.0 中，点击 Browse 后搜索框可能在单独的 `about:blank` 页面，而主窗口上还能看到设置搜索框。若等待搜索框超时，在隔离实例的 CDP 页面目标中找 `.mod-community-modal`，通过该窗口操作 Browse，在主窗口读取 `app.plugins`。独立窗口可能没有 `app`。这条路径已纳入 [发布安装验收](../tests/e2e/verify-release-install.mjs)。
+
+### 5.8 正式审核排队后从管理页读取状态
+
+**现象**：发布 `0.1.2` 后执行 `Check for new releases`，报告先显示 `Pending` 或部分结果。刷新触发检查的页面会再次请求检查，并遇到冷却提示。
+
+**对策**：请求成功后回条目管理页，按版本和 SHA 找到正式报告。等 `Completed` 后记录错误、警告、建议和 `Build verification`，再核对公开条目的实际版本。[正式审核步骤](obsidian-community-release.md#正式审核与客户端验收)
+
+### 5.9 对照实际行为解决预检的两类 ESLint 错误
+
+- `no-control-regex` 命中脚本链接检测时，先核对 URL 解析规则。浏览器会忽略 URL 开头的 C0 控制字符和空格。检测代码需做同样的归一化，使用一条就地豁免并说明原因。[脚本链接检测](../src/render/script-permission.ts)
+- `obsidianmd/no-misused-promises` 命中安装表单时，事件监听器用同步函数处理提交事件，再调用负责处理失败的异步安装函数。预检通过后，用 [安装 E2E](../tests/e2e/cases/agent-skill.e2e.mjs) 验证实际表单动作。[安装对话框](../src/view/agent-skill.ts)

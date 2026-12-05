@@ -202,9 +202,7 @@ await writeFile(
 	"utf8",
 );
 
-// e2e 里窗口是最小化的，IntersectionObserver 在不可见窗口里永不回调 ——
-// 关掉懒挂载，让卡片在实例一启动就渲染，否则测的是「等不到」而不是「渲染对不对」。
-// 这个文件不进版本库（test-vault/ 已 gitignore），只影响样例库。
+// 样例验收默认禁用懒挂载，让渲染断言无需先滚动到卡片。
 await writeFile(
 	path.join(vault, ".obsidian", "plugins", "html-frame", "data.json"),
 	JSON.stringify({ lazyMount: false, debug: true }, null, 2),

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { PLUGIN_ARTIFACTS } from "../../../scripts/plugin-artifacts.mjs";
-import { connect, sleep } from "./cdp.mjs";
+import { connect, listTargets, sleep } from "./cdp.mjs";
 import { clickElement, waitFor } from "./dom.mjs";
 
 /** 固定的 vault id：profile 里的信任标记按 id 存，换路径不该丢信任。 */
@@ -218,16 +218,6 @@ export function hideWindow(page) {
   })()`);
 }
 
-/** @deprecated 用 hideWindow：minimize 会让布局失效，几何断言不可信。 */
-export function minimize(page) {
-	return page.ev(`(() => {
-    const win = require('electron').remote.getCurrentWindow();
-    win.setSkipTaskbar(true);
-    win.minimize();
-    return true;
-  })()`);
-}
-
 /**
  * 关掉多出来的窗口，只留 app://obsidian.md/index.html。
  *
@@ -238,9 +228,7 @@ export function minimize(page) {
 export async function closePopouts(port) {
 	let closed = 0;
 	for (let round = 0; round < 3; round += 1) {
-		const targets = await fetch(`http://127.0.0.1:${port}/json/list`)
-			.then((response) => response.json())
-			.catch(() => []);
+		const targets = await listTargets(port).catch(() => []);
 		const extras = targets.filter(
 			(target) => target.type === "page" && !String(target.url).includes("index.html"),
 		);
@@ -255,7 +243,7 @@ export async function closePopouts(port) {
 }
 
 /**
- * 把窗口还原成正常可见状态（配合 hideWindow 的 opactiy=0）。
+ * 把窗口还原成正常可见状态（配合 hideWindow 的 opacity=0）。
  *
  * 需要真实窗口交互（Modal 挂在哪、CDP 鼠标点击命中）时先调这里。
  */

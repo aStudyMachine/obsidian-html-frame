@@ -26,4 +26,4 @@ Start at the vault root and read its instructions. Identify the host note, the s
 
 ## Verify changes
 
-Compare the note source before and after the edit. Check other references to the same file and adjacent table cells. If Obsidian is available, refresh the card or reopen the note to verify the card, styles, and dimensions. If you can only inspect files, report which checks you ran.
+Compare the note source before and after the edit. Check other references to the same file and adjacent table cells. In Obsidian, use the card's **More → Refresh** action or reopen the note to verify the card, styles, and dimensions. If you can only inspect files, report which checks you ran.

@@ -38,7 +38,7 @@ export async function run(context) {
 		if (!ok) throw new Error(`${label}${detail ? `（${detail}）` : ""}`);
 	};
 
-	// createSession 结束时会最小化窗口，最小化后新开笔记拿不到布局。
+	// 恢复透明隐藏的窗口，让鼠标点击和键盘事件命中查看器。
 	await reveal(page);
 	await openNote(page, "notes/viewer.md", "preview");
 	await waitFor(() => page.ev(HELPERS), { timeout: 15000, label: "注入 helper" });

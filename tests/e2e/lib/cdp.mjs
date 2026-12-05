@@ -4,6 +4,14 @@ export const sleep = (ms) => delay(ms);
 
 const DEFAULT_TIMEOUT = 15000;
 
+export async function listTargets(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+    signal: AbortSignal.timeout(1500),
+  });
+  if (!response.ok) throw new Error(`枚举 CDP 页面失败：HTTP ${response.status}`);
+  return response.json();
+}
+
 /**
  * 连接渲染进程。
  *
@@ -16,16 +24,11 @@ export async function connect(port, { timeoutMs = 45000 } = {}) {
 
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (response.ok) {
-        const targets = await response.json();
-        const target = targets.find(
-          (item) => item.type === "page" && typeof item.url === "string" && item.url.includes("index.html"),
-        );
-        if (target) return await open(target.webSocketDebuggerUrl);
-      }
+      const targets = await listTargets(port);
+      const target = targets.find(
+        (item) => item.type === "page" && typeof item.url === "string" && item.url.includes("index.html"),
+      );
+      if (target) return await openTarget(target.webSocketDebuggerUrl);
     } catch (error) {
       lastError = error;
     }
@@ -37,7 +40,7 @@ export async function connect(port, { timeoutMs = 45000 } = {}) {
   );
 }
 
-async function open(url) {
+export async function openTarget(url) {
   const socket = new WebSocket(url);
   const pending = new Map();
   let sequence = 0;
