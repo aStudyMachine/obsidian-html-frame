@@ -47,6 +47,8 @@ CSS-style sizes may specify either dimension. The supported units are `px`, `%`,
 
 The toolbar is visible above the card by default. Choose **Adjust size** to set width and height for that embed, or reset its overrides. Saving updates the embed in the note. A width percentage refers to the card's container. A height percentage refers to the window height. If the resize action is unavailable in a Live Preview table or callout, try Reading view. You can always edit the embed syntax directly.
 
+Open **More** (⋯) to refresh the card, edit the HTML source when available, or copy the file path.
+
 Choose **Expand** to open a viewer within Obsidian. Drag an edge or corner to resize it. Press **Esc**, click outside, or use the close button to dismiss it.
 
 ## Settings

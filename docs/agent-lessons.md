@@ -30,7 +30,7 @@
 
 **根因**：`app.viewRegistry.registerExtensions` 发现 `html` 已被占用时抛 `Attempting to register an existing file extension "html"`。启用 Embed HTML 时可能由它占用这些扩展名。
 
-**对策**：这一步放在 `onload` 第一件事并整体 try/catch，失败只把 `canEditSource` 置 false（少一个「编辑源码」按钮），不阻断渲染。
+**对策**：这一步放在 `onload` 第一件事并整体 try/catch，失败只把 `canEditSource` 置 false（隐藏「更多」菜单中的「编辑源码」），不阻断渲染。
 
 ### 1.4 `showInFolder` 在 App 上，不在 fileManager 上
 
@@ -165,7 +165,7 @@
 
 **根因**：Obsidian 的 Markdown 视图用 `mode: "source"` 表示编辑视图，实时预览也属于这个视图。`source: true` 才会切换到源码模式。
 
-**对策**：调用 `openFile` 时传入 `{ state: { mode: "source", source: true } }`。[源码模式端到端测试](../tests/e2e/cases/edit-source.e2e.mjs) 从两种宿主视图点击按钮，再等待可见编辑器显示原始 HTML。文件路径和视图状态可能早于编辑器内容更新。
+**对策**：调用 `openFile` 时传入 `{ state: { mode: "source", source: true } }`。在两种宿主视图中从「更多」菜单打开源码，再等待可见编辑器显示原始 HTML。文件路径和视图状态可能早于编辑器内容更新。见[源码模式端到端测试](../tests/e2e/cases/edit-source.e2e.mjs)。
 
 ### 1.12 阅读视图复用段落后旧源码位置会失效
 
@@ -270,6 +270,8 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **根因**：启用「自动隐藏卡片工具条」后，工具条在未悬停且无键盘焦点时透明，并且不接收指针事件。
 
 **对策**：默认配置下直接点击工具条按钮。开启自动隐藏的用例先模拟鼠标移入或用键盘聚焦按钮，再验证工具条可见、可点击。
+
+点击「更多」后如果等不到菜单项，先用 `document.elementFromPoint(x, y)` 检查坐标是否命中按钮或其子元素。`getClientRects()` 有矩形只说明元素参与布局，点击仍可能落到编辑器滚动区。菜单打开后用 `visibleMenuItem` 从整个窗口按标题查找可见项，因为 Obsidian 把菜单挂在活动标签页外。见[源码模式端到端测试](../tests/e2e/cases/edit-source.e2e.mjs)。
 
 ### 3.5 Esc 走 `scope.register`，DOM 事件进不去
 

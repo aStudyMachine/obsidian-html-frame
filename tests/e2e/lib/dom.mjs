@@ -6,6 +6,14 @@ export function visibleInActiveLeaf(selector) {
     .filter((element) => element.getClientRects().length > 0)`;
 }
 
+/** Obsidian 的菜单挂在标签页外，按菜单项标题查找可见项。 */
+export function visibleMenuItem(...titles) {
+  return `[...document.querySelectorAll(".menu .menu-item")].find((item) =>
+    item.getClientRects().length &&
+    ${JSON.stringify(titles)}.includes(item.querySelector(".menu-item-title")?.textContent.trim())
+  )`;
+}
+
 export async function waitFor(probe, { timeout = 8000, interval = 100, label = "条件" } = {}) {
   const started = Date.now();
   const deadline = started + timeout;

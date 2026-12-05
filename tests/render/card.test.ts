@@ -10,9 +10,9 @@
  * Object.defineProperty 替身（jsdom 不加载 srcdoc，也不跑 ResizeObserver 布局）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Menu, Platform, TFile } from "obsidian";
+import { Platform, TFile } from "obsidian";
 // notices 是替身模块独有的记录数组；vitest 的 alias 让 "obsidian" 指向同一个文件，实例共享。
-import { notices } from "../fixtures/obsidian";
+import { Menu, notices } from "../fixtures/obsidian";
 import { installDomHelpers } from "../fixtures/dom";
 import { renderEmbed, type CardDeps, type HtmlFrameCard } from "../../src/render/card";
 import { DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
@@ -129,6 +129,15 @@ async function flush(card: HtmlFrameCard): Promise<void> {
 	}
 }
 
+function openMoreMenu(card: HtmlFrameCard) {
+	const showMenu = vi.spyOn(Menu.prototype, "showAtMouseEvent");
+	const button = card.el.querySelector<HTMLButtonElement>(".html-frame-actions [data-icon='more-horizontal']");
+	expect(button).not.toBeNull();
+	button?.click();
+	expect(showMenu).toHaveBeenCalledOnce();
+	return (showMenu.mock.contexts[0] as Menu).items;
+}
+
 beforeEach(() => {
 	installDomHelpers();
 	setLanguage("zh");
@@ -201,7 +210,7 @@ describe("renderEmbed：正常渲染", () => {
 		expect(onExpand).not.toHaveBeenCalled();
 	});
 
-	it("点刷新按钮后保留旧内容，直到新 iframe 加载并测高", async () => {
+	it("从更多菜单刷新后保留旧内容，直到新 iframe 加载并测高", async () => {
 		const initial = { text: HTML_TEXT, encoding: "utf-8", size: HTML_TEXT.length };
 		const readFile = vi.fn(async () => initial);
 		const { card, container } = makeCard({ readFile });
@@ -213,7 +222,7 @@ describe("renderEmbed：正常渲染", () => {
 
 		const next = deferred<typeof initial>();
 		readFile.mockReturnValueOnce(next.promise);
-		container.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')!.click();
+		openMoreMenu(card).find((item) => item.title === "刷新")?.callback?.();
 		expect(readFile).toHaveBeenCalledTimes(2);
 		expect(first.isConnected).toBe(true);
 		expect(card.state).toBe("ready");
@@ -267,18 +276,16 @@ describe("renderEmbed：正常渲染", () => {
 		expect(card.documentHtml).toContain("Newest");
 	});
 
-	it("点编辑源码用当前 leaf 以源码模式打开该 html", async () => {
+	it("从更多菜单编辑源码用当前 leaf 以源码模式打开该 html", async () => {
 		const openFile = vi.fn(async () => undefined);
 		const getLeaf = vi.fn(() => ({ openFile }));
-		const { card, container, deps } = makeCard();
+		const { card, deps } = makeCard();
 		(deps.app as unknown as { workspace: unknown }).workspace = { getLeaf };
 		await flush(card);
 
-		const pencil = [...container.querySelectorAll<HTMLElement>(".html-frame-actions button")].find(
-			(button) => button.getAttribute("aria-label") === "编辑源码",
-		);
-		expect(pencil).toBeDefined();
-		pencil?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const editSource = openMoreMenu(card).find((item) => item.title === "编辑源码");
+		expect(editSource?.icon).toBe("pencil");
+		editSource?.callback?.();
 
 		expect(getLeaf).toHaveBeenCalledWith(false);
 		expect(openFile).toHaveBeenCalledTimes(1);
@@ -288,15 +295,10 @@ describe("renderEmbed：正常渲染", () => {
 		);
 	});
 
-	it("扩展名注册失败时不显示编辑源码按钮", async () => {
-		const { card, container } = makeCard({ canEditSource: false });
+	it("扩展名注册失败时更多菜单只提供刷新和复制路径", async () => {
+		const { card } = makeCard({ canEditSource: false });
 		await flush(card);
-		const labels = [...container.querySelectorAll<HTMLElement>(".html-frame-actions button")].map(
-			(button) => button.getAttribute("aria-label"),
-		);
-		expect(labels).not.toContain("编辑源码");
-		expect(labels).toContain("刷新");
-		expect(card.path).toBe("assets/a.html");
+		expect(openMoreMenu(card).map((item) => item.title)).toEqual(["刷新", "复制路径"]);
 	});
 });
 
@@ -419,24 +421,6 @@ describe("卡片交互", () => {
 		expect(onExpand).not.toHaveBeenCalled();
 	});
 
-	it("canEditSource 为 false 时不渲染「编辑源码」按钮", async () => {
-		const { card, container } = makeCard({ canEditSource: false });
-		await flush(card);
-		const icons = [...container.querySelectorAll(".html-frame-actions [data-icon]")].map((el) =>
-			el.getAttribute("data-icon"),
-		);
-		expect(icons).not.toContain("pencil");
-	});
-
-	it("canEditSource 为 true 时「编辑源码」按钮在（图标 pencil）", async () => {
-		const { card, container } = makeCard({ canEditSource: true });
-		await flush(card);
-		const icons = [...container.querySelectorAll(".html-frame-actions [data-icon]")].map((el) =>
-			el.getAttribute("data-icon"),
-		);
-		expect(icons).toContain("pencil");
-	});
-
 	it("复制路径成功时弹提示", async () => {
 		const writeText = vi.fn(async () => undefined);
 		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -464,13 +448,13 @@ describe("卡片交互", () => {
 		expect(notices.some((text) => text.includes("复制失败"))).toBe(true);
 	});
 
-	it("⋯ 按钮会弹出菜单", async () => {
+	it("刷新和编辑源码位于更多菜单", async () => {
 		const { card } = makeCard();
 		await flush(card);
 
-		const more = card.el.querySelector<HTMLElement>(".html-frame-actions [data-icon='more-horizontal']");
-		expect(more).not.toBeNull();
-		expect(() => more?.dispatchEvent(new MouseEvent("click", { bubbles: true }))).not.toThrow();
+		expect(card.el.querySelector(".html-frame-actions :is([data-icon='refresh-cw'], [data-icon='pencil'])"))
+			.toBeNull();
+		expect(openMoreMenu(card).map((item) => item.title)).toEqual(["刷新", "编辑源码", "复制路径"]);
 	});
 });
 
@@ -511,8 +495,6 @@ describe("平台能力分支：模拟非桌面宿主", () => {
 			el.getAttribute("data-icon"),
 		);
 		expect(buttons).not.toContain("external-link");
-		// 其余按钮不受影响
-		expect(buttons).toContain("refresh-cw");
 		expect(buttons).toContain("more-horizontal");
 	});
 

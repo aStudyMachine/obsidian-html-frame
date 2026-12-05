@@ -158,7 +158,7 @@ export class HtmlFrameCard {
 		this.lazyObserver.observe(this.el);
 	}
 
-	/** 重新读文件并渲染。用于刷新按钮、文件变更、设置变更。 */
+	/** 重新读文件并渲染。用于手动刷新、文件变更、设置变更。 */
 	async refresh(): Promise<void> {
 		if (this.destroyed) return;
 		this.mounted = true;
@@ -408,12 +408,6 @@ export class HtmlFrameCard {
 			return button;
 		};
 
-		addButton("refresh-cw", t("toolbar.refresh"), () => void this.refresh());
-
-		if (this.deps.canEditSource) {
-			addButton("pencil", t("toolbar.editSource"), () => this.openSource());
-		}
-
 		// 移动端没有 electron，也没有能打开本地 html 的系统入口，这个按钮点了只会没反应。
 		if (Platform.isDesktopApp) {
 			addButton("external-link", t("toolbar.openExternal"), () => this.openExternal());
@@ -426,6 +420,20 @@ export class HtmlFrameCard {
 			const menu = new Menu();
 			menu.addItem((item) =>
 				item
+					.setTitle(t("toolbar.refresh"))
+					.setIcon("refresh-cw")
+					.onClick(() => void this.refresh()),
+			);
+			if (this.deps.canEditSource) {
+				menu.addItem((item) =>
+					item
+						.setTitle(t("toolbar.editSource"))
+						.setIcon("pencil")
+						.onClick(() => this.openSource()),
+				);
+			}
+			menu.addItem((item) =>
+				item
 					.setTitle(t("toolbar.copyPath"))
 					.setIcon("clipboard")
 					.onClick(() => void this.copyPath()),
@@ -434,7 +442,7 @@ export class HtmlFrameCard {
 		});
 	}
 
-	/** 打开 html 文件的源码。依赖扩展名注册；注册失败时按钮不出现。 */
+	/** 打开 html 文件的源码。依赖扩展名注册；注册失败时隐藏菜单项。 */
 	private openSource(): void {
 		const resolved = this.resolve();
 		if (!resolved) return;
