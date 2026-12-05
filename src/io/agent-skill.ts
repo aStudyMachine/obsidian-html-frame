@@ -1,6 +1,8 @@
 import type { DataAdapter } from "obsidian";
 import sourceSkill from "../../skills/html-frame-maintenance/SKILL.md?raw";
-import sourceInstructions from "../../skills/html-frame-maintenance/AGENTS.snippet.md?raw";
+import sourceInstructionsEn from "../../skills/html-frame-maintenance/AGENTS.snippet.md?raw";
+import sourceInstructionsZh from "../../skills/html-frame-maintenance/AGENTS.snippet.zh-CN.md?raw";
+import type { Lang } from "../i18n";
 
 const SKILL_DIR = ".agents/skills/html-frame-maintenance";
 export const SKILL_PATH = `${SKILL_DIR}/SKILL.md`;
@@ -8,9 +10,11 @@ export const INSTRUCTIONS_PATH = "AGENTS.md";
 const SKILL_MARKER = "<!-- html-frame-maintenance:managed -->";
 const BLOCK_START = "<!-- html-frame-maintenance:start -->";
 const BLOCK_END = "<!-- html-frame-maintenance:end -->";
-const CANONICAL_SKILL = normalize(sourceSkill).trimEnd();
-export const SKILL_PREVIEW = `${CANONICAL_SKILL}\n\n${SKILL_MARKER}\n`;
-export const INSTRUCTIONS_PREVIEW = normalize(sourceInstructions).trimEnd();
+export const SKILL_PREVIEW = `${normalize(sourceSkill).trimEnd()}\n\n${SKILL_MARKER}\n`;
+const INSTRUCTIONS_PREVIEWS: Record<Lang, string> = {
+	zh: normalize(sourceInstructionsZh).trimEnd(),
+	en: normalize(sourceInstructionsEn).trimEnd(),
+};
 const activeInstalls = new WeakSet<DataAdapter>();
 
 interface FileChange {
@@ -46,7 +50,7 @@ async function readFile(adapter: DataAdapter, path: string): Promise<string | nu
 	return adapter.read(path);
 }
 
-function prepareInstructions(before: string | null): { change: FileChange; preview: string } {
+function prepareInstructions(before: string | null, language: Lang): { change: FileChange; preview: string } {
 	const original = before ?? "";
 	const lines = normalize(original).split("\n");
 	const start = lines.findIndex((line) => line.trim() === BLOCK_START);
@@ -66,23 +70,20 @@ function prepareInstructions(before: string | null): { change: FileChange; previ
 	const separator = !normalize(original) || /(?:\r?\n){2}$/.test(original)
 		? ""
 		: original.endsWith("\n") ? newline : newline + newline;
-	const block = INSTRUCTIONS_PREVIEW.replace(/\n/g, newline);
+	const preview = INSTRUCTIONS_PREVIEWS[language];
+	const block = preview.replace(/\n/g, newline);
 	return {
 		change: { path: INSTRUCTIONS_PATH, before, after: original + separator + block + newline },
-		preview: INSTRUCTIONS_PREVIEW,
+		preview,
 	};
 }
 
-export async function prepareAgentSkill(adapter: DataAdapter, includeInstructions: boolean): Promise<InstallPlan> {
+export async function prepareAgentSkill(adapter: DataAdapter, includeInstructions: boolean, language: Lang): Promise<InstallPlan> {
 	try {
 		const before = await readFile(adapter, SKILL_PATH);
-		const normalized = normalize(before ?? "").trimEnd();
-		if (before !== null && normalized !== CANONICAL_SKILL && !normalized.endsWith(`\n${SKILL_MARKER}`)) {
-			throw new AgentSkillError("skillConflict");
-		}
 		const skill = { path: SKILL_PATH, before, after: SKILL_PREVIEW };
 		if (!includeInstructions) return { skill };
-		const { change, preview } = prepareInstructions(await readFile(adapter, INSTRUCTIONS_PATH));
+		const { change, preview } = prepareInstructions(await readFile(adapter, INSTRUCTIONS_PATH), language);
 		return { skill, instructions: change, instructionsPreview: preview };
 	} catch (error) {
 		if (error instanceof AgentSkillError) throw error;

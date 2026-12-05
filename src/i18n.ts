@@ -83,6 +83,11 @@ const TEXT: Record<string, Entry> = {
 		en: "Add a skill instruction to the vault’s root {path} (preserve any existing marked block)",
 	},
 	"agentSkill.confirm": { zh: "安装或更新", en: "Install or update" },
+	"agentSkill.overwrite": { zh: "覆盖安装", en: "Overwrite and install" },
+	"agentSkill.overwriteNotice": {
+		zh: "确认后将用下方预览内容替换现有的 SKILL.md。",
+		en: "Confirm to replace the existing SKILL.md with the previewed contents below.",
+	},
 	"agentSkill.done": { zh: "HTML Frame 维护 Skill 已就绪。", en: "The HTML Frame maintenance skill is ready." },
 	"agentSkill.doneWithInstructions": {
 		zh: "HTML Frame 维护 Skill 和库根指令已就绪。",
@@ -189,6 +194,10 @@ let current: Lang = "zh";
 
 export function setLanguage(lang: Lang): void {
 	current = lang;
+}
+
+export function getCurrentLanguage(): Lang {
+	return current;
 }
 
 /** 按 Obsidian 语言代码选择译文。zh / zh-TW 用中文，其他语言用英文，缺失时用中文。 */

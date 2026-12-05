@@ -133,11 +133,11 @@ HTML Frame 没有遥测或自有服务器。渲染时，如果嵌入文件引用
 
 ## 让 Agent 维护知识库
 
-打开 **设置 → HTML Frame**，在 **安装或更新 Agent Skill** 一栏点击 **预览安装**。确认当前库、目标路径和内容后，点击 **安装或更新**。插件会把 Skill 安装到 `.agents/skills/html-frame-maintenance/SKILL.md`，更新时用预览内容替换插件管理的 Skill。
+打开 **设置 → HTML Frame**，在 **安装或更新 Agent Skill** 一栏点击 **预览安装**，核对当前库、目标路径和内容。如果已有的 `.agents/skills/html-frame-maintenance/SKILL.md` 与预览不同，弹窗会显示 **覆盖安装**，手工安装的旧版也适用。其余情况显示 **安装或更新**。
 
-可勾选在库根 `AGENTS.md` 添加引用该 Skill 的指令。已有 HTML Frame 标记块时会保留原文，其他内容也会原样保留。
+可勾选在库根 `AGENTS.md` 添加引用该 Skill 的指令。首次添加时跟随 HTML Frame 界面语言。已有 HTML Frame 标记块和文件中的其他内容会原样保留。
 
-也可以手动复制 [维护 Skill](skills/html-frame-maintenance/SKILL.md) 和带起止标记的 [指令块](skills/html-frame-maintenance/AGENTS.snippet.md)。如果之前手动添加过没有标记的 HTML Frame 小节，可以先给它补上起止标记，避免安装时再追加一段。
+也可以手动复制维护 Skill 和带起止标记的中文或英文指令块。如果之前手动添加过没有标记的 HTML Frame 小节，可以先给它补上起止标记，避免安装时再追加一段。 [维护 Skill](skills/html-frame-maintenance/SKILL.md) · [中文指令块](skills/html-frame-maintenance/AGENTS.snippet.zh-CN.md) · [英文指令块](skills/html-frame-maintenance/AGENTS.snippet.md)
 
 ## 开发
 

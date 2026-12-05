@@ -1,5 +1,5 @@
 import { Modal, Notice } from "obsidian";
-import { t } from "../i18n";
+import { getCurrentLanguage, t } from "../i18n";
 import {
 	AgentSkillError, INSTRUCTIONS_PATH, SKILL_PATH, SKILL_PREVIEW,
 	installAgentSkill, prepareAgentSkill,
@@ -9,9 +9,12 @@ export class AgentSkillModal extends Modal {
 	onOpen(): void {
 		this.setTitle(t("agentSkill.title"));
 		const adapter = this.app.vault.adapter;
+		const language = getCurrentLanguage();
 		const form = this.contentEl.createEl("form", { cls: "html-frame-agent-skill" });
 		form.createEl("p", { text: t("agentSkill.target", { vault: this.app.vault.getName() }) });
 		form.createEl("code", { text: SKILL_PATH });
+		const overwriteNotice = form.createEl("p", { text: t("agentSkill.overwriteNotice") });
+		overwriteNotice.hidden = true;
 		form.createEl("pre", { text: SKILL_PREVIEW, attr: { tabindex: "0", "aria-label": SKILL_PATH } });
 
 		const option = form.createEl("label");
@@ -41,9 +44,14 @@ export class AgentSkillModal extends Modal {
 			plan = undefined;
 			include.disabled = install.disabled = true;
 			instructions.hidden = true;
+			overwriteNotice.hidden = true;
+			install.textContent = t("agentSkill.confirm");
 			error.textContent = "";
 			try {
-				plan = await prepareAgentSkill(adapter, include.checked);
+				plan = await prepareAgentSkill(adapter, include.checked, language);
+				const overwritesSkill = plan.skill.before !== null && plan.skill.before !== plan.skill.after;
+				overwriteNotice.hidden = !overwritesSkill;
+				if (overwritesSkill) install.textContent = t("agentSkill.overwrite");
 				instructions.textContent = plan.instructionsPreview ?? "";
 				instructions.hidden = !plan.instructions;
 			} catch (failure) {

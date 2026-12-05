@@ -72,11 +72,11 @@ Advanced settings cover minimum card height, lazy loading, a file size limit, an
 
 ## Work with an agent
 
-In **Settings → HTML Frame**, find **Install or update Agent Skill** and click **Preview install**. Review the vault, destination, and contents, then click **Install or update**. The plugin installs the skill at `.agents/skills/html-frame-maintenance/SKILL.md` and replaces the managed skill with the previewed contents on updates.
+In **Settings → HTML Frame**, find **Install or update Agent Skill** and click **Preview install**. Review the vault, destination, and contents. The dialog shows **Overwrite and install** when the existing `.agents/skills/html-frame-maintenance/SKILL.md` differs from the preview, including for older copies installed manually. In other cases it shows **Install or update**.
 
-Optionally add an instruction linking to the skill in the vault's root `AGENTS.md`. The installer preserves any existing marked HTML Frame block and the rest of the file.
+Optionally add an instruction linking to the skill in the vault's root `AGENTS.md`. New instructions follow the HTML Frame interface language. The installer preserves any existing marked HTML Frame block and the rest of the file.
 
-For manual installation, use the [maintenance skill](skills/html-frame-maintenance/SKILL.md) and the [instruction snippet](skills/html-frame-maintenance/AGENTS.snippet.md) with its boundary markers. If you already have an unmarked HTML Frame section, add the markers around it before installing to avoid a duplicate.
+For manual installation, copy the maintenance skill and the English or Chinese instruction snippet with its boundary markers. If you already have an unmarked HTML Frame section, add the markers around it before installing to avoid a duplicate. [Maintenance skill](skills/html-frame-maintenance/SKILL.md) · [English snippet](skills/html-frame-maintenance/AGENTS.snippet.md) · [Chinese snippet](skills/html-frame-maintenance/AGENTS.snippet.zh-CN.md)
 
 ## Development
 
