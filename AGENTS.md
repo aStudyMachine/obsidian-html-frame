@@ -24,6 +24,6 @@ Vitest 单元测试放在 `tests/` 下，文件名以 `*.test.ts` 结尾，目�
 
 ## 提交与拉取请求
 
-在 `dev` 分支开发。提交信息采用历史中的 `type(scope): summary` 格式，例如 `fix(render): 修复实时预览重复渲染 HTML 卡片`。提交 PR 时说明变更内容和验证结果，有对应的规格或任务时链接到具体文件，界面有变化时附截图。规格和任务的存放位置见[任务跟踪说明](docs/agents/issue-tracker.md)。准备发版、门户预审或核验公开产物时，读取[发版 Skill](skills/html-frame-release/SKILL.md)。
+在 `dev` 分支开发。提交信息采用历史中的 `type(scope): summary` 格式，例如 `fix(render): 修复实时预览重复渲染 HTML 卡片`。提交 PR 时说明变更内容和验证结果，有对应的规格或任务时链接到具体文件，界面有变化时附截图。规格和任务的存放位置见[任务跟踪说明](docs/agents/issue-tracker.md)。准备发版、门户预审或核验公开产物时，读取[发版 Skill](.agents/skills/html-frame-release/SKILL.md)。
 
 仅加载项目级指令的 Agent 应在会话开始时一并读取 `~/.agents/AGENTS.md`。
