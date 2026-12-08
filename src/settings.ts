@@ -1,4 +1,4 @@
-import { App, getLanguage, PluginSettingTab, Setting, type ToggleComponent } from "obsidian";
+import { App, getLanguage, PluginSettingTab, Setting, SettingGroup, type ToggleComponent } from "obsidian";
 import type HtmlFramePlugin from "./main";
 import { applyCardAppearance } from "./render/appearance";
 import { hasKey, t, resolveLanguage, setLanguage, type Lang } from "./i18n";
@@ -141,27 +141,9 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const panel = this.containerEl.createDiv({ cls: "html-frame-settings" });
 
 		const settings = this.plugin.settings;
-		this.addPreset(panel, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
-			settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
-			return this.save();
-		});
-		this.addPreset(panel, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
-			settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
-			return this.save();
-		});
-		this.addAppearance(panel);
-
-		const toolbarName = t("settings.autoHideToolbar.name");
-		new Setting(panel).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", toolbarName);
-			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
-				settings.autoHideToolbar = value;
-				return this.save();
-			});
-		});
-
+		const general = new SettingGroup(panel).setHeading(t("settings.general")).listEl;
 		const languageName = t("settings.language.name");
-		new Setting(panel).setName(languageName).addDropdown((dropdown) => {
+		new Setting(general).setName(languageName).addDropdown((dropdown) => {
 			dropdown.selectEl.setAttribute("aria-label", languageName);
 			dropdown.addOption("auto", t("settings.language.auto")).addOption("zh", "中文").addOption("en", "English");
 			dropdown.setValue(settings.language).onChange(async (value) => {
@@ -172,14 +154,32 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			});
 		});
 
-		this.addAdvanced(panel);
-		new Setting(panel)
-			.setName(t("agentSkill.title"))
-			.setDesc(t("agentSkill.description"))
-			.addButton((button) => {
-				button.setButtonText(t("agentSkill.open"));
-				button.onClick(() => new AgentSkillModal(this.app).open());
+		const appearance = new SettingGroup(panel).setHeading(t("settings.appearance")).listEl;
+		this.addPreset(appearance, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
+			settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
+			return this.save();
+		});
+		this.addPreset(appearance, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
+			settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
+			return this.save();
+		});
+		this.addText(appearance, t("settings.minHeight.name"), settings.minHeight, (value) => {
+			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
+			return this.save();
+		}, t("settings.minHeight.desc"));
+		this.addAppearance(appearance);
+
+		const toolbarName = t("settings.autoHideToolbar.name");
+		new Setting(appearance).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
+			toggle.toggleEl.setAttribute("aria-label", toolbarName);
+			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
+				settings.autoHideToolbar = value;
+				return this.save();
 			});
+		});
+
+		this.addRendering(panel);
+		this.addAdvanced(panel);
 	}
 
 	private async save(refresh = true): Promise<void> {
@@ -224,7 +224,6 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const example = panel.createDiv({ cls: "html-frame-surface html-frame-settings-example" });
 		const sample = example.createDiv({ cls: "html-frame-settings-example-content" });
 		sample.createEl("strong", { text: t("settings.appearance.preview") });
-		sample.createEl("p", { text: t("settings.appearance.previewDesc") });
 
 		const custom = panel.createDiv();
 		const appearance = settings.appearance;
@@ -278,7 +277,8 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const backgroundName = t("settings.appearance.background");
 		const backgroundRow = new Setting(container).setName(backgroundName);
 		const css = container.createEl("details", { cls: "html-frame-settings-details" });
-		css.createEl("summary", { text: t("settings.appearance.css") });
+		// 设置面板的 Tab 导航只遍历设置项及其控件。
+		css.createEl("summary", { cls: "setting-item", text: t("settings.appearance.css") });
 		const { input: borderCss } = this.addText(css, t("settings.custom.name", { name: borderName }), appearance.border, (value) => {
 			appearance.border = value;
 			return changed();
@@ -330,30 +330,29 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		return channels ? `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}` : "#dce5f5";
 	}
 
-	private addAdvanced(panel: HTMLElement): void {
-		const advanced = panel.createEl("details", { cls: "html-frame-settings-details html-frame-settings-section" });
-		advanced.createEl("summary", { text: t("settings.advanced") });
+	private addRendering(panel: HTMLElement): void {
+		const rendering = new SettingGroup(panel).setHeading(t("settings.rendering")).listEl;
 		const settings = this.plugin.settings;
 		const scriptName = t("settings.allowHtmlScripts.name");
-		new Setting(advanced).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
+		new Setting(rendering).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
 			toggle.toggleEl.setAttribute("aria-label", scriptName);
 			toggle.setValue(settings.allowHtmlScripts).onChange((value) => this.plugin.setAllowHtmlScripts(value));
 		});
 
-		this.addText(advanced, t("settings.minHeight.name"), settings.minHeight, (value) => {
-			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
-			return this.save();
-		}, t("settings.minHeight.desc"));
-
 		const lazyName = t("settings.lazyMount.name");
-		new Setting(advanced).setName(lazyName).setDesc(t("settings.lazyMount.desc")).addToggle((toggle) => {
+		new Setting(rendering).setName(lazyName).setDesc(t("settings.lazyMount.desc")).addToggle((toggle) => {
 			toggle.toggleEl.setAttribute("aria-label", lazyName);
 			toggle.setValue(settings.lazyMount).onChange((value) => {
 				settings.lazyMount = value;
 				return this.save();
 			});
 		});
+	}
 
+	private addAdvanced(panel: HTMLElement): void {
+		const advanced = panel.createEl("details", { cls: "html-frame-settings-details html-frame-settings-section" });
+		advanced.createEl("summary", { cls: "setting-item", text: t("settings.advanced") });
+		const settings = this.plugin.settings;
 		const sizeName = t("settings.maxFileSize.name");
 		const sizeRow = new Setting(advanced).setName(sizeName).setDesc(t("settings.maxFileSize.desc"));
 		const { row: sizeInputRow, input: sizeInput } = this.addText(advanced, t("settings.maxFileSize.mb"), String(settings.maxFileSize / MB || DEFAULT_LIMIT_MB), (value) => {
@@ -390,6 +389,14 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 				return this.save(false);
 			});
 		});
+
+		new Setting(advanced)
+			.setName(t("agentSkill.title"))
+			.setDesc(t("agentSkill.description"))
+			.addButton((button) => {
+				button.setButtonText(t("agentSkill.open"));
+				button.onClick(() => new AgentSkillModal(this.app).open());
+			});
 	}
 
 	private addText(

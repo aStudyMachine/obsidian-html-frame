@@ -175,6 +175,14 @@
 
 **对策**：在同一阅读页连续修改同一路径的两处引用，每次核对笔记全文。表格同时核对相邻单元格，脚注同时核对定义顺序和渲染顺序。定位约束见 [ADR-0007](adr/0007-dual-render-paths.md#单卡片尺寸写回)，复现见[单卡片尺寸 E2E](../tests/e2e/cases/card-size.e2e.mjs)。
 
+### 1.13 设置页的 Tab 导航会跳过折叠标题
+
+**现象**：鼠标可以展开「进阶」或「自定义 CSS」，但按 Tab 会跳过原生 `summary`。
+
+**原因**：Obsidian 的设置面板自行筛选 Tab 导航目标，裸 `summary` 没有进入它的设置项序列。
+
+**对策**：将折叠标题标为 `.setting-item`，保留原生 `summary` 的 `list-item` 布局和箭头。用真实 Obsidian 的 Tab 和 Enter 验证焦点移动与展开。折叠内容可能仍返回布局矩形，检查隐藏控件时应用焦点或折叠状态验证。[实现](../src/settings.ts) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原

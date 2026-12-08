@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
+import { pressKey, visibleInActiveLeaf, waitFor } from "../lib/dom.mjs";
 import { openNote, reveal } from "../lib/obsidian.mjs";
 
 export const slug = "settings";
 export const name = "插件设置";
-export const items = "预设保存 / 工具条显隐 / 外观预览 / 窄窗和明暗主题";
+export const items = "分组和键盘折叠 / 预设保存 / 工具条显隐 / 外观预览 / 窄窗和明暗主题";
 
 async function changeSelect(page, label, value) {
 	await page.ev(`(() => {
@@ -27,6 +27,7 @@ async function checkLayout(page, width, theme) {
 		const panel = document.querySelector('.html-frame-settings');
 		const bounds = panel.getBoundingClientRect();
 		const outside = [...panel.querySelectorAll('select, input, button')].filter((el) => {
+			if (el.closest('details:not([open])')) return false;
 			if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
 			const rect = el.getBoundingClientRect();
 			return rect.right > bounds.right + 1 || rect.left < bounds.left - 1;
@@ -84,7 +85,22 @@ export async function run({ page }) {
 		};
 	})()`);
 	const panel = ".html-frame-settings";
-	assert.equal(await page.ev(`document.querySelector('${panel} details').open`), false);
+	const groups = await page.ev(`Array.from(document.querySelector('${panel}').children, (group) => ({
+		name: group.firstElementChild.textContent.trim(),
+		controls: Array.from(group.querySelectorAll('[aria-label]'), (control) => control.ariaLabel),
+	}))`);
+	const chinese = groups[0]?.name === "通用";
+	assert.deepEqual(groups.map((group) => group.name), chinese
+		? ["通用", "外观", "渲染", "进阶"]
+		: ["General", "Appearance", "Rendering", "Advanced"]);
+	assert.ok(groups[0].controls.includes(chinese ? "界面语言" : "Language"));
+	assert.ok(groups[1].controls.includes(chinese ? "卡片最小高度" : "Min card height"));
+	assert.ok(groups[2].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
+	assert.ok(groups[3].controls.includes(chinese ? "调试日志" : "Debug logging"));
+	const advanced = `document.querySelector('${panel} details.html-frame-settings-section')`;
+	assert.equal(await page.ev(`${advanced}.open`), false);
+	const installButton = `${advanced}.querySelector('button')`;
+	assert.equal(await page.ev(`${installButton}.focus(); document.activeElement === ${installButton}`), false);
 	const plugin = "window.app.plugins.plugins['html-frame']";
 	const toolbarToggle = `document.querySelector('${panel} :is([aria-label="自动隐藏卡片工具条"], [aria-label="Auto-hide card toolbar"])')`;
 	for (const enabled of [true, false]) {
@@ -118,7 +134,26 @@ export async function run({ page }) {
 	await checkLayout(page, 1280, "light");
 	await changeSelect(page, labels.appearance, "custom");
 	assert.equal(await page.ev(previewColor), "rgb(57, 87, 120)");
-	await page.ev(`document.querySelector('${panel} details.html-frame-settings-section').open = true`);
+	const customCss = `document.querySelector('${panel} details:not(.html-frame-settings-section)')`;
+	const customSummary = `${customCss}.querySelector('summary')`;
+	await page.ev(`${picker}.closest('.setting-item').querySelector('button').focus()`);
+	await pressKey(page, "Tab", "Tab", 9);
+	assert.equal(await page.ev(`document.activeElement === ${customSummary}`), true);
+	await pressKey(page, "Enter", "Enter", 13);
+	assert.equal(await page.ev(`${customCss}.open`), true);
+	await pressKey(page, "Enter", "Enter", 13);
+	assert.equal(await page.ev(`${customCss}.open`), false);
+
+	const advancedSummary = `${advanced}.querySelector('summary')`;
+	const lazyLabel = chinese ? "滚动到卡片附近时再加载" : "Load cards as you scroll";
+	const lazyToggle = `document.querySelector('${panel} [aria-label=${JSON.stringify(lazyLabel)}]')`;
+	await page.ev(`${lazyToggle}.focus()`);
+	await pressKey(page, "Tab", "Tab", 9);
+	assert.equal(await page.ev(`document.activeElement === ${advancedSummary}`), true);
+	await pressKey(page, "Enter", "Enter", 13);
+	assert.equal(await page.ev(`${advanced}.open`), true);
+	assert.equal(await page.ev(`${installButton}.focus(); document.activeElement === ${installButton}`), true);
+	await checkLayout(page, 640, "light");
 	await checkLayout(page, 640, "dark");
 	await checkLayout(page, 420, "dark");
 	assert.deepEqual(await page.ev("window.__htmlFrameSettingsErrors"), []);

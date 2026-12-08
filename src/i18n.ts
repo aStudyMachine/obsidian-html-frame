@@ -77,7 +77,10 @@ const TEXT: Record<string, Entry> = {
 	// 设置页
 	"settings.custom": { zh: "自定义", en: "Custom" },
 	"settings.custom.name": { zh: "自定义{name}", en: "Custom {name}" },
-	"settings.advanced": { zh: "进阶设置", en: "Advanced settings" },
+	"settings.general": { zh: "通用", en: "General" },
+	"settings.appearance": { zh: "外观", en: "Appearance" },
+	"settings.rendering": { zh: "渲染", en: "Rendering" },
+	"settings.advanced": { zh: "进阶", en: "Advanced" },
 	"settings.allowHtmlScripts.name": { zh: "允许 HTML 执行脚本", en: "Allow HTML scripts" },
 	"settings.allowHtmlScripts.desc": {
 		zh: "每个 HTML 文件须单独确认，文件内容变更后需再次确认。关闭后会清除当前库的全部授权。",
@@ -173,7 +176,6 @@ const TEXT: Record<string, Entry> = {
 	"settings.appearance.theme": { zh: "跟随 Obsidian 主题", en: "Follow Obsidian theme" },
 	"settings.appearance.borderless": { zh: "无边框", en: "Borderless" },
 	"settings.appearance.preview": { zh: "卡片外观预览", en: "Card appearance preview" },
-	"settings.appearance.previewDesc": { zh: "示例内容", en: "Sample content" },
 	"settings.appearance.css": { zh: "自定义 CSS", en: "Custom CSS" },
 	"settings.appearance.border": { zh: "边框", en: "Border" },
 	"settings.appearance.radius.name": { zh: "圆角", en: "Corners" },

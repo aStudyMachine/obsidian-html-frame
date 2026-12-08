@@ -146,6 +146,22 @@ export const Platform = {
 
 export class PluginSettingTab {}
 
+export class SettingGroup {
+	listEl: HTMLElement;
+	private heading: HTMLElement;
+
+	constructor(containerEl: HTMLElement) {
+		const group = containerEl.createDiv();
+		this.heading = group.createEl("h2");
+		this.listEl = group.createDiv();
+	}
+
+	setHeading(text: string): this {
+		this.heading.textContent = text;
+		return this;
+	}
+}
+
 /** 设置项替身只创建测试需要的原生控件及事件。 */
 export class Setting {
 	settingEl: HTMLElement;

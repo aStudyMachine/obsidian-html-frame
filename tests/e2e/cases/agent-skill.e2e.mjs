@@ -21,9 +21,15 @@ async function changeLanguage(page, language) {
 }
 
 async function openPreview(page) {
-	await page.ev(`[...document.querySelectorAll('.html-frame-settings button')].find(
-		(button) => ['预览安装', 'Preview install'].includes(button.textContent)
-	).click()`);
+	await page.ev(`(() => {
+		const advanced = document.querySelector('.html-frame-settings details.html-frame-settings-section');
+		if (!advanced.open) advanced.querySelector('summary').click();
+		const button = [...advanced.querySelectorAll('button')].find(
+			(button) => ['预览安装', 'Preview install'].includes(button.textContent)
+		);
+		if (!button?.getClientRects().length) throw new Error('安装预览按钮不可见');
+		button.click();
+	})()`);
 	await waitFor(() => page.ev(`${install}?.disabled === false`), { label: "安装预览就绪" });
 }
 

@@ -65,6 +65,21 @@ it("重复 display 不叠加控件", () => {
 	expect(containerEl.children.length).toBe(firstCount);
 });
 
+it("设置按用途分组，进阶只放低频设置", () => {
+	const { containerEl } = makeTab();
+	const headings = Array.from(containerEl.querySelectorAll("h2, .html-frame-settings-section > summary"));
+	expect(headings.map((heading) => heading.textContent)).toEqual([
+		t("settings.general"), t("settings.appearance"), t("settings.rendering"), t("settings.advanced"),
+	]);
+	const [general, appearance, rendering, advanced] = headings.map((heading) => heading.parentElement!);
+	expect(general.querySelector(`[aria-label="${t("settings.language.name")}"]`)).not.toBeNull();
+	expect(appearance.querySelector(`[aria-label="${t("settings.minHeight.name")}"]`)).not.toBeNull();
+	expect(rendering.querySelector(`[aria-label="${t("settings.allowHtmlScripts.name")}"]`)).not.toBeNull();
+	expect(rendering.querySelector(`[aria-label="${t("settings.lazyMount.name")}"]`)).not.toBeNull();
+	expect(advanced.querySelector(`[aria-label="${t("settings.debug.name")}"]`)).not.toBeNull();
+	expect(advanced.querySelector("button")?.textContent).toBe(t("agentSkill.open"));
+});
+
 describe("设置页：预设与已有自定义值", () => {
 	const select = (container: HTMLElement, key: string) =>
 		container.querySelector<HTMLSelectElement>(`select[aria-label="${t(key)}"]`)!;

@@ -90,8 +90,8 @@ export async function run({ page }) {
 		settings.openTabById('html-frame');
 	})()`);
 	const toggle = 'document.querySelector(\'.html-frame-settings :is([aria-label="Allow HTML scripts"], [aria-label="允许 HTML 执行脚本"])\')';
-	await waitFor(() => page.ev(`!!${toggle}`), { label: "脚本设置可用" });
-	await page.ev(`document.querySelector('.html-frame-settings details.html-frame-settings-section').open = true; ${toggle}.click();`);
+	await waitFor(() => page.ev(`${toggle}?.getClientRects().length > 0`), { label: "脚本设置直接可见" });
+	await page.ev(`${toggle}.click()`);
 	for (const item of [first, modal]) await waitForSandbox(page, item, staticSandbox);
 	await waitFor(() => page.ev(`(async () => {
 		const data = await ${plugin}.loadData();

@@ -485,7 +485,8 @@
 	margin-top: 1.25rem;
 }
 
-.html-frame-settings-details > summary {
+.html-frame-settings-details > summary.setting-item {
+	display: list-item;
 	padding: 0.5em 0;
 	font-weight: var(--font-semibold, 600);
 	cursor: pointer;
@@ -505,17 +506,20 @@
 	overflow-wrap: anywhere;
 }
 
-.html-frame-settings-example-content > p {
-	margin: 0.25em 0 0;
-	font-size: var(--font-ui-small, 13px);
-	color: var(--text-muted);
-}
-
 @container (max-width: 420px) {
+	.html-frame-settings .setting-group {
+		--setting-items-padding-x: min(16px, 4cqi);
+	}
+
 	.html-frame-settings .setting-item {
 		flex-direction: column;
 		align-items: stretch;
 		gap: 8px;
+		padding-inline: min(16px, 4cqi);
+	}
+
+	.html-frame-settings .setting-item-info {
+		margin-inline-end: 0;
 	}
 
 	.html-frame-settings .setting-item-control {
