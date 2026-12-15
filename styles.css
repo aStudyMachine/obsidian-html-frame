@@ -244,9 +244,18 @@
 	width: 100%;
 }
 
-/* 接管后外层 widget 仍有原生嵌入的手形光标，空白区应显示箭头。 */
+/*
+	接管后外层 widget 仍是原生 `.file-embed`：
+	- 原生给了 `padding: var(--size-4-2)`（8px）、`background-color: var(--background-primary-alt)`、
+	  `border-radius: var(--radius-m)`，只隐藏子节点盖不住这些，卡片外会露出一圈灰底；
+	- 原生 `cursor: var(--cursor-link)` 让空白区显示手形光标，应改成箭头。
+	两者都必须在 widget 根上中和，卡片才会贴齐文本列。
+*/
 .internal-embed.html-frame-guarded {
 	cursor: default;
+	padding: 0;
+	background-color: transparent;
+	border-radius: 0;
 }
 
 .html-frame-guarded > *:not(.html-frame-host):not(style):not(script) {
