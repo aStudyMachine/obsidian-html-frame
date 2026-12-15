@@ -432,7 +432,10 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：请求成功后回条目管理页，按版本和 SHA 找到正式报告。等 `Completed` 后记录错误、警告、建议和 `Build verification`，再核对公开条目的实际版本。[正式审核步骤](obsidian-community-release.md#正式审核与客户端验收)
 
-### 5.9 对照实际行为解决预检的两类 ESLint 错误
+### 5.9 对照实际行为解决预检的 ESLint 问题
 
 - `no-control-regex` 命中脚本链接检测时，先核对 URL 解析规则。浏览器会忽略 URL 开头的 C0 控制字符和空格。检测代码需做同样的归一化，使用一条就地豁免并说明原因。[脚本链接检测](../src/render/script-permission.ts)
 - `obsidianmd/no-misused-promises` 命中安装表单时，事件监听器用同步函数处理提交事件，再调用负责处理失败的异步安装函数。预检通过后，用 [安装 E2E](../tests/e2e/cases/agent-skill.e2e.mjs) 验证实际表单动作。[安装对话框](../src/view/agent-skill.ts)
+- 门户预审不允许用 `eslint-disable` 禁用 `obsidianmd/*` 规则，否则整次预审直接 `Failed`（`Disabling 'obsidianmd/prefer-create-el' is not allowed.`）。对 DOMParser 产生的独立文档，`obsidianmd/prefer-create-el` 不能靠宿主 `createEl` 解决：先解析 `<base>`、`<html>`/`<head>`/`<body>`、`<style>` 片段，再用 `doc.importNode` 导入目标文档，避免把宿主 DOM 元素混入解析产物。由 [iframe 单测](../tests/render/iframe.test.ts) 与 [样式单测](../tests/render/stylesheets.test.ts) 覆盖。[iframe 文档构建](../src/render/iframe.ts) · [样式内联](../src/render/stylesheets.ts)
+- `PluginSettingTab` 的 `display()` 在 Obsidian 1.13+ 已弃用；刷新设置页改用 `this.update()`，并用切换界面语言的 [设置 E2E](../tests/e2e/cases/settings.e2e.mjs) 验证页面即时刷新。
+- 样式 `!important` 告警通过提高选择器优先级消除，守卫规则在 `.internal-embed.html-frame-guarded > *:not(.html-frame-host):not(style):not(script)` 上仍保持 `display: none`，由 [实时预览 E2E](../tests/e2e/cases/live-preview.e2e.mjs) 验证。

@@ -12,7 +12,7 @@
 
 准备 `manifest.json`、`package.json`、`package-lock.json`、`versions.json` 及当版说明。运行 `npm run release:check` 检查版本一致、最低 Obsidian 版本映射正确，以及说明文件存在且非空。默认分支根目录应提供英文 `README.md`、`LICENSE` 和准确的 `manifest.json`。中文用户指南见 `README.zh-CN.md`，两种语言各自覆盖安装、使用、平台限制和联网行为。
 
-在与候选提交一致的干净检出上，用与工作流相同的 Node.js 版本执行 `npm ci` 和 `npm run check`。在 Windows 桌面版 Obsidian 上执行 `npm run gen-vault` 和 `npm run test:e2e -- --strict`。用 Obsidian 官方 [ESLint 插件](https://github.com/obsidianmd/eslint-plugin)预检，记录警告和处置结果。
+在与候选提交一致的干净检出上，用与工作流相同的 Node.js 版本执行 `npm ci` 和 `npm run check`。在 Windows 桌面版 Obsidian 上执行 `npm run gen-vault` 和 `npm run test:e2e -- --strict`。用 Obsidian 官方 [ESLint 插件](https://github.com/obsidianmd/eslint-plugin)预检，记录警告和处置结果。门户预审不允许通过 `eslint-disable` 禁用 `obsidianmd/*` 规则；命中这类规则时必须改代码，只有 `no-control-regex` 等核心规则可以使用说明原因的就地豁免。
 
 在用户已登录的 Chrome 中使用 `bsk` 打开 Obsidian 社区门户。先查看该仓库是否已有关联条目，草稿也算。若管理页提供 `Review branch`，输入已推送的完整候选 SHA，在预审 `Completed` 且零 `Error` 后再合入 `main`。修复后为新候选重新预审。首次建立条目时按[官方首发顺序](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin)完成本地和 CI 验收并发布 GitHub Release，再使用 `New plugin`。[官方预审说明](https://docs.obsidian.md/community-directory/manage-entry)
 

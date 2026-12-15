@@ -61,7 +61,7 @@ hideNativeChildren(embed);
 CSS 用父级选择器按住原生子节点：
 
 ```css
-.html-frame-guarded > *:not(.html-frame-host):not(style):not(script) { display: none !important; }
+.internal-embed.html-frame-guarded > *:not(.html-frame-host):not(style):not(script) { display: none; }
 ```
 
 **必须靠父级类规则而不是一次性给子节点加类** —— 官方渲染器之后还会异步往这个 widget 里追加输出，一次性加类盖不住后来的。clean-mermaid `src/livepreview.ts:176` 的 `hideCoreOutput` 注释也写了同一条结论。
