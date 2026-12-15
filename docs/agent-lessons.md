@@ -349,6 +349,14 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：先等目标嵌入进入索引。切到实时预览后，等活动编辑器内容与预期快照一致，再进行下一次写入。编辑后分别检查笔记全文和卡片尺寸，确认重复嵌入中只有目标被修改。见[单卡片尺寸 E2E](../tests/e2e/cases/card-size.e2e.mjs)。
 
+### 3.11 小样式迭代不要每次跑全量 e2e
+
+**现象**：设置页连续 7 次小样式调整，每次都跑 `npm run check` 和全量 strict e2e（9 条约 40 秒），提交前累计约 5 分钟；部署时默认还会再跑一遍单测和构建。
+
+**根因**：`AGENTS.md` 旧规则写成「修改渲染或交互后跑全量 strict」，没有区分开发迭代和最终验证，也没有提示 e2e 运行器的 `--only` 与部署脚本的 `--css-only`。Agent 不确定影响面时会选择最保险的全量回归。
+
+**对策**：按改动范围分层验证（见 [`AGENTS.md`](../AGENTS.md) 测试段）：仅样式微调迭代跑 `npm run test:e2e -- --only=settings --strict`；仅 CSS 部署用 `npm run deploy -- <库名> --css-only`，刚构建过用 `--no-check`；全量 strict 每个提交/交付批次最多跑一次，同一轮连续微调合并验证，发版仍按[发版 Skill](../.agents/skills/html-frame-release/SKILL.md)执行。不要新增判断「是否该跑全量」的 lint 或 hook：脚本无法区分开发迭代与最终验证，硬门禁留给发布阶段的 clean build、全量 strict 和 ESLint 预检。
+
 ## 4. 本地部署
 
 ### 4.1 文件校验通过后还要确认插件已重载

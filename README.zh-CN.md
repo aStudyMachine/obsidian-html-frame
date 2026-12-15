@@ -147,14 +147,17 @@ npm run build          # tsc + esbuild
 npm test               # vitest 单测
 npm run gen-vault      # 生成 test-vault/sandbox 样例库
 npm run test:e2e       # CDP 端到端（需要本机装 Obsidian）
+npm run test:e2e -- --only=settings --strict   # 迭代时只跑设置页用例
 npm run guard          # 检查 src/ 里没有 node/electron 静态导入
 npm run check          # guard + build + test
 npm run deploy -- <库名>   # 部署到本机某个库的 .obsidian/plugins/html-frame
+npm run deploy -- <库名> --css-only   # 仅更新 styles.css，跳过测试和构建
+npm run deploy -- <库名> --no-check   # 跳过测试和构建，只拷现有产物
 ```
 
 ### 本地部署与重载
 
-部署脚本为每个目标库的旧产物创建独立备份目录，并用 SHA-256 核对新文件。已打开目标库时，重载插件后才会使用新文件。Obsidian CLI 已启用且库名唯一时，可以在终端重载并检查启用状态。
+部署脚本默认执行单测和构建，为每个目标库的旧产物创建独立备份目录，并用 SHA-256 核对新文件。只调整样式时用 `--css-only` 仅同步 `styles.css`（自动跳过测试和构建）；刚跑过 `npm run check` 或已手动构建时用 `--no-check`，避免重复构建和单测。开发迭代按改动范围只跑相关 e2e 用例，全量 `npm run test:e2e -- --strict` 在每个提交或交付批次最多跑一次，分层规则见仓库根目录的 `AGENTS.md` 测试段。已打开目标库时，重载插件后才会使用新文件。Obsidian CLI 已启用且库名唯一时，可以在终端重载并检查启用状态。
 
 ```bash
 obsidian vault="<库名>" plugin:reload id=html-frame

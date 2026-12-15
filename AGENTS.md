@@ -10,7 +10,7 @@
 - 使用 Node.js 24，运行 `npm ci` 按锁文件安装依赖。
 - `npm run dev` 监听源文件改动并重新生成 `main.js`。`npm run build` 执行 TypeScript 类型检查并生成生产构建产物。
 - `npm run check` 依次检查源码导入、执行生产构建并运行单元测试。
-- `npm run gen-vault` 生成示例库 `test-vault/sandbox`。安装或重载本地构建时，参照[本地部署指南](README.zh-CN.md#本地部署与重载)。
+- `npm run gen-vault` 生成示例库 `test-vault/sandbox`。安装或重载本地构建时，参照[本地部署指南](README.zh-CN.md#本地部署与重载)。`npm run deploy -- <库名>` 默认会先跑单测和构建；仅样式改动可用 `--css-only` 跳过测试与构建，刚构建过可用 `--no-check` 只拷贝现有产物。
 
 ## 编码风格
 
@@ -20,7 +20,16 @@
 
 Vitest 单元测试放在 `tests/` 下，文件名以 `*.test.ts` 结尾，目录尽量与源码对应。复用 `tests/fixtures/` 中的 Obsidian 和 DOM 测试夹具。运行 `npm test`，为受影响的行为补充回归覆盖。
 
-修改渲染或交互后，先构建插件并生成示例库，再在安装了 Obsidian 的 Windows 上运行 `npm run test:e2e -- --strict`。端到端用例位于 `tests/e2e/cases/`，文件名以 `*.e2e.mjs` 结尾，使用隔离的 Obsidian 配置运行。
+修改渲染或交互后，按改动范围选择验证档位，不要每次小改都跑全量回归：
+
+| 改动范围 | 迭代中验证 | 提交/推送前 |
+| --- | --- | --- |
+| 仅 `styles.css` 样式微调 | `npm run test:e2e -- --only=settings --strict` | 全量 `npm run test:e2e -- --strict` 一次 |
+| 设置页 TypeScript 逻辑或控件交互 | `npm run check`，再跑 `npm run test:e2e -- --only=settings --strict` | 全量 strict 一次 |
+| 核心渲染、解析、`io/`、`main.ts`、共享样式 | `npm run check` 与对应单测/用例 | 全量 strict 一次，必要时先 `npm run gen-vault` |
+| 仅文档或规格 | 无需测试 | — |
+
+端到端用例位于 `tests/e2e/cases/`，文件名以 `*.e2e.mjs` 结尾，使用隔离的 Obsidian 配置运行。运行器不会自动构建；首次或改动 TypeScript 后先构建并生成示例库，只改样式可复用已有产物和示例库。全量回归每个提交/交付批次最多跑一次，同一轮连续微调合并验证；准备发版、门户预审或核验公开产物时，仍按[发版 Skill](.agents/skills/html-frame-release/SKILL.md)执行 clean build、全量 strict 和 ESLint 预检。
 
 ## 提交与拉取请求
 
