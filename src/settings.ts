@@ -176,7 +176,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			dropdown.setValue(settings.language).onChange(async (value) => {
 				settings.language = value as HtmlFrameSettings["language"];
 				applyLanguage(settings);
-				this.display();
+				this.update();
 				await this.save();
 			});
 		});

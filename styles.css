@@ -260,13 +260,13 @@
 	border-radius: 0;
 }
 
-.html-frame-guarded > *:not(.html-frame-host):not(style):not(script) {
-	display: none !important;
+.internal-embed.html-frame-guarded > *:not(.html-frame-host):not(style):not(script) {
+	display: none;
 }
 
 /* 加在其它子节点上的类，双保险（万一有节点被移到别处） */
-.html-frame-native-hidden {
-	display: none !important;
+.html-frame-guarded .html-frame-native-hidden {
+	display: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -285,7 +285,7 @@
 	.html-frame-content,
 	.html-frame-script-prompt,
 	.html-frame-toolbar {
-		display: none !important;
+		display: none;
 	}
 
 	.html-frame-print-note {
@@ -462,7 +462,7 @@
 }
 
 .html-frame-settings [hidden] {
-	display: none !important;
+	display: none;
 }
 
 .html-frame-settings .setting-item-info,

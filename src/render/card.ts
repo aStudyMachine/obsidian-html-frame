@@ -141,7 +141,8 @@ export class HtmlFrameCard {
 	/** 首次挂载：决定立即加载还是懒挂载。 */
 	start(): void {
 		const lazy = this.deps.settings.lazyMount;
-		const IO = (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+		const win = this.el.ownerDocument.defaultView ?? window;
+		const IO = (win as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
 		if (!lazy || typeof IO !== "function") {
 			void this.mount();
 			return;
@@ -281,44 +282,46 @@ export class HtmlFrameCard {
 	private renderFrame(doc: RenderedDocument): void {
 		// 替换前停止旧脚本，避免两份页面同时运行。
 		if (this.frame?.getAttribute("sandbox") === SCRIPT_FRAME_SANDBOX) this.teardownFrame();
-		const frame = this.el.ownerDocument.createElement("iframe");
 		const approved = isScriptApproved(this.deps.settings, doc.script);
-		// ADR-0011：必须 createElement + setAttribute，走 innerHTML 会被 DOMPurify 摘掉 allow-same-origin
-		frame.setAttribute("sandbox", approved ? SCRIPT_FRAME_SANDBOX : FRAME_SANDBOX);
-		frame.setAttribute("title", this.deps.path);
-		frame.className = "html-frame-iframe";
-		this.applyHeight(frame, this.initialHeightPx(approved));
-		frame.setAttribute("srcdoc", doc.html);
+		const pending = Boolean(this.frame);
+		if (!pending) this.clearContent();
 
-		frame.addEventListener("load", () => {
-			if (this.destroyed || (this.pendingFrame !== frame && this.frame !== frame)) return;
-			if (approved) this.applyHeight(frame, this.initialHeightPx(true));
-			else this.measure(frame);
-			if (this.pendingFrame === frame) {
-				this.teardownFrame();
-				this.pendingFrame = null;
-				this.frame = frame;
+		const frame = this.contentEl.createEl("iframe", {
+			cls: pending ? "html-frame-iframe html-frame-iframe-pending" : "html-frame-iframe",
+		}, (el) => {
+			if (pending) {
+				el.inert = true;
+				this.pendingFrame = el;
+			} else {
+				this.frame = el;
 				this.builtDocument = doc;
-				frame.classList.remove("html-frame-iframe-pending");
-				frame.inert = false;
-				this.updateScriptPrompt(doc, approved);
 			}
-			if (!approved) this.observeResize(frame);
-		}, { once: true });
+			// ADR-0011：sandbox 必须通过属性设置，走 innerHTML 会被 DOMPurify 摘掉 allow-same-origin。
+			el.setAttribute("sandbox", approved ? SCRIPT_FRAME_SANDBOX : FRAME_SANDBOX);
+			el.setAttribute("title", this.deps.path);
+			this.applyHeight(el, this.initialHeightPx(approved));
+			el.setAttribute("srcdoc", doc.html);
+			el.addEventListener("load", () => {
+				if (this.destroyed || (this.pendingFrame !== el && this.frame !== el)) return;
+				if (approved) this.applyHeight(el, this.initialHeightPx(true));
+				else this.measure(el);
+				if (this.pendingFrame === el) {
+					this.teardownFrame();
+					this.pendingFrame = null;
+					this.frame = el;
+					this.builtDocument = doc;
+					el.classList.remove("html-frame-iframe-pending");
+					el.inert = false;
+					this.updateScriptPrompt(doc, approved);
+				}
+				if (!approved) this.observeResize(el);
+			}, { once: true });
+		});
 
-		if (this.frame) {
+		if (pending) {
 			// 旧 iframe 继续占据正常布局，新 iframe 在相同宽度下加载和测高。
-			frame.classList.add("html-frame-iframe-pending");
-			frame.inert = true;
-			this.pendingFrame = frame;
-			this.contentEl.appendChild(frame);
 			return;
 		}
-
-		this.clearContent();
-		this.frame = frame;
-		this.builtDocument = doc;
-		this.contentEl.appendChild(frame);
 		this.updateScriptPrompt(doc, approved);
 		this.setState("ready");
 	}
@@ -417,7 +420,8 @@ export class HtmlFrameCard {
 	}
 
 	private observeResize(frame: HTMLIFrameElement): void {
-		const RO = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+		const win = frame.ownerDocument.defaultView ?? window;
+		const RO = (win as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
 		if (typeof RO !== "function") return;
 
 		let doc: Document | null = null;

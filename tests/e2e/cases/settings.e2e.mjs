@@ -99,6 +99,15 @@ export async function run({ page }) {
         assert.ok(groups[3].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
         assert.ok(groups[3].controls.includes(chinese ? "自动隐藏卡片工具条" : "Auto-hide card toolbar"));
         assert.ok(groups[4].controls.includes(chinese ? "调试日志" : "Debug logging"));
+        const languageLabel = chinese ? "界面语言" : "Language";
+        const originalLanguage = await page.ev(`document.querySelector('${panel} select[aria-label=${JSON.stringify(languageLabel)}]').value`);
+        const otherLanguage = chinese ? "en" : "zh";
+        const otherHeading = otherLanguage === "zh" ? "通用" : "General";
+        await changeSelect(page, languageLabel, otherLanguage);
+        await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(otherHeading)}`), { label: "切换语言后设置页立即刷新" });
+        await changeSelect(page, otherLanguage === "zh" ? "界面语言" : "Language", originalLanguage);
+        const originalHeading = chinese ? "通用" : "General";
+        await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(originalHeading)}`), { label: "恢复语言后设置页重新渲染" });
         const headingNameCounts = await page.ev(`Array.from(document.querySelectorAll('${panel} .setting-item-heading'), (heading) => heading.querySelectorAll('.setting-item-name').length)`);
         assert.ok(headingNameCounts.length > 0 && headingNameCounts.every((count) => count === 1));
         const minHeightNumber = await page.ev(`document.querySelector('${panel} input[aria-label=${JSON.stringify(chinese ? "卡片最小高度" : "Min card height")}]').type`);

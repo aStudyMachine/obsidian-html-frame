@@ -122,12 +122,11 @@ export class HtmlFrameViewerModal extends Modal {
 		this.removeFrame();
 		body.empty();
 		if (script && !approved) showScriptPrompt(body, script, this.options.onEnableScripts);
-		const frame = body.ownerDocument.createElement("iframe");
-		frame.setAttribute("sandbox", sandbox);
-		frame.setAttribute("title", this.options.title);
-		frame.className = "html-frame-modal-iframe";
-		frame.setAttribute("srcdoc", html);
-		body.appendChild(frame);
+		const frame = body.createEl("iframe", { cls: "html-frame-modal-iframe" }, (el) => {
+			el.setAttribute("sandbox", sandbox);
+			el.setAttribute("title", this.options.title);
+			el.setAttribute("srcdoc", html);
+		});
 		this.frame = frame;
 	}
 

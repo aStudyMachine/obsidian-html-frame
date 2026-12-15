@@ -94,6 +94,8 @@ function rewriteFragmentAnchors(doc: Document, baseUrl: string): void {
  */
 function injectBase(doc: Document, resourcePath: string): void {
 	for (const base of Array.from(doc.querySelectorAll("base"))) base.remove();
+	// DOMParser 文档没有 Obsidian 的 createEl，元素也必须留在该文档才能写回 srcdoc。
+	// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
 	const base = doc.createElement("base");
 	base.setAttribute("href", resourcePath);
 	doc.head.insertBefore(base, doc.head.firstChild);
@@ -110,14 +112,17 @@ function stripMetaRefresh(doc: Document): void {
 function ensureStructure(doc: Document): void {
 	let html = doc.documentElement;
 	if (!html) {
+		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
 		html = doc.createElement("html");
 		doc.appendChild(html);
 	}
 	if (!doc.head) {
+		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
 		const head = doc.createElement("head");
 		html.insertBefore(head, html.firstChild);
 	}
 	if (!doc.body) {
+		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
 		doc.body = doc.createElement("body");
 		html.appendChild(doc.body);
 	}

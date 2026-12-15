@@ -42,7 +42,8 @@ export function createLivePreviewExtension(plugin: HtmlFramePlugin) {
 			};
 
 			private attachObserver(): void {
-				const MO = (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+				const win = this.view.contentDOM.ownerDocument.defaultView ?? window;
+				const MO = (win as { MutationObserver?: typeof MutationObserver }).MutationObserver;
 				if (typeof MO !== "function") return;
 				// 内容变化可能来自 Obsidian 自己的异步渲染（图片、嵌入），同步流程抓不到
 				this.observer = new MO((records) => {

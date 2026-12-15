@@ -195,6 +195,7 @@ export async function inlineStylesheets(
 			const abs = new URL(href, baseUrl).href;
 			visited.add(abs);
 			const css = await inlineImports(await fetchText(abs), abs, fetchText, visited);
+			// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
 			const style = doc.createElement("style");
 			// media 必须跟着搬，否则 <link media="print"> 会变成全局生效
 			if (media) style.setAttribute("media", media);

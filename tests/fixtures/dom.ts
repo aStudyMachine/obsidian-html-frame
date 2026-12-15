@@ -32,9 +32,10 @@ export function installDomHelpers(): void {
 		this.appendChild(el);
 		return el;
 	};
-	proto.createEl = function (this: HTMLElement, tag: string, options?: Opts) {
+	proto.createEl = function (this: HTMLElement, tag: string, options?: Opts, callback?: (el: HTMLElement) => void) {
 		const el = apply(document.createElement(tag), options);
 		this.appendChild(el);
+		callback?.(el);
 		return el;
 	};
 	proto.empty = function (this: HTMLElement) {
