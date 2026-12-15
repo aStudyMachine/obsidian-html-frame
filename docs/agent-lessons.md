@@ -217,6 +217,14 @@
 
 **对策**：在 `.internal-embed.html-frame-guarded` 上同时中和 `padding: 0`、`background-color: transparent`、`border-radius: 0`，只改 `cursor` 不够。验证不能只看 `elementFromPoint`（它只说明命中了谁），要读 widget 根的计算样式并比较卡片与 widget 的 `getBoundingClientRect()` 左边界。[样式](../styles.css) · [实时预览 E2E](../tests/e2e/cases/live-preview.e2e.mjs)
 
+### 1.18 卡片上方的留白是多层叠加的，别只改一层
+
+**现象**：用户反馈「卡片上方留白太多」，压掉一层后仍有一块。
+
+**根因**：同一块空白由三层叠成 —— 笔记里的空行（每行 24px）、`.html-frame-card` 的 `margin-top`、`.html-frame-toolbar` 的 `padding-top`。只看截图分不清是哪一层，容易改错对象（改完插件样式，剩下的其实是用户笔记里的空行）。
+
+**对策**：先用 `npm run probe` 打出整条盒模型链，看清每层给了多少再动手。压掉卡片上边距时注意 `margin: 0.5em 0` 是简写、同时管上下，要拆成 `margin: 0 0 0.5em` 才能只动顶部。工具条收窄后，`viewer.e2e.mjs` 里靠「上方留白中点」做坐标点击的用例会落到工具条上，改取下方那条；并补一条断言钉住「图标距卡片顶 ≤ 1px」。[留白定位](../README.zh-CN.md#留白与边距定位)
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
@@ -378,6 +386,13 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 ### 3.12 移除平台机制前先列职责矩阵
 
 **现象**：为修 `#sum` 不滚动，一度打算删掉 `<base>` 并改成维护静态 URL 属性清单；复盘时才发现这会把相对图片、`srcset`、`poster`、`<style>` 内外 `url()`、`<template>`、根相对/协议相对路径等解析责任全压回插件，规则会持续漏项。**根因**：只看到了 `<base>` 与页内锚点冲突这一条副作用，没有先列出它承担的全部语义；同时误以为删 base 会让授权脚本的相对 `fetch` 回归，实测不透明沙箱无论相对/绝对、带不带 base 都拦截 `app://` 资源。**对策**：移除或替换平台机制前先列「机制 → 覆盖路径 → 现有测试」职责矩阵，逐项在目标沙箱实测（相对与绝对地址对照）后再决定保留、局部改写或替换；契约测试和 E2E 同时覆盖静态与脚本场景（见 §1.16）。
+### 3.13 量几何前先确认拿到的是可见那份
+
+**现象**：`npm run probe` 或临时脚本量出来的宽高全是 0，`elementFromPoint` 也命中不到预期元素。
+
+**根因**：同一个 leaf 里两种宿主视图并存（见 3.2），`document.querySelector` 可能选中隐藏副本；此外复制真实库时若没删 `.obsidian/workspace.json`，新实例会沿用旧窗口布局，卡片同样量到 0。
+
+**对策**：选元素一律用 `[...document.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0)`，复制库后删掉 `workspace.json`。量之前轮询等目标宽高 > 0，别用固定 sleep。[留白定位](../README.zh-CN.md#留白与边距定位)
 
 ## 4. 本地部署
 

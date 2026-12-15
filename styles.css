@@ -5,7 +5,8 @@
    ========================================================================== */
 
 .html-frame-card {
-	margin: 0.5em 0;
+	/* 上下拆开写：工具条贴着正文，顶部不再额外留 0.5em，底部仍保留呼吸间距。 */
+	margin: 0 0 0.5em;
 	cursor: default;
 }
 
@@ -26,8 +27,9 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	min-height: 32px;
-	padding: 3px 8px;
+	/* 高度就是 26px 按钮本身：上下内边距为 0，图标才贴得住卡片上边缘。 */
+	min-height: 26px;
+	padding: 0 8px;
 }
 
 @media (hover: hover) {
