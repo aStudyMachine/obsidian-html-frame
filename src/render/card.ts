@@ -286,7 +286,7 @@ export class HtmlFrameCard {
 		const pending = Boolean(this.frame);
 		if (!pending) this.clearContent();
 
-		const frame = this.contentEl.createEl("iframe", {
+		this.contentEl.createEl("iframe", {
 			cls: pending ? "html-frame-iframe html-frame-iframe-pending" : "html-frame-iframe",
 		}, (el) => {
 			if (pending) {

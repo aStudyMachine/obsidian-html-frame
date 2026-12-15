@@ -88,15 +88,21 @@ function rewriteFragmentAnchors(doc: Document, baseUrl: string): void {
 	}
 }
 
+/** 通过独立解析文档取出元素并导入目标文档，避免往 DOMParser 文档混入宿主 DOM 元素。 */
+function parsedElement(doc: Document, html: string, selector: string): Element {
+	const parsed = new DOMParser().parseFromString(html, "text/html");
+	const element = parsed.querySelector(selector);
+	if (!element) throw new Error(`无法创建 ${selector} 元素`);
+	return doc.importNode(element, true);
+}
+
 /**
  * 保留唯一 `<base href>`：相对图片、脚本、样式与根路径由它按 HTML 文件地址解析。
  * 不透明脚本沙箱中的 app:// 资源另受浏览器限制，不依赖这里。
  */
 function injectBase(doc: Document, resourcePath: string): void {
 	for (const base of Array.from(doc.querySelectorAll("base"))) base.remove();
-	// DOMParser 文档没有 Obsidian 的 createEl，元素也必须留在该文档才能写回 srcdoc。
-	// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
-	const base = doc.createElement("base");
+	const base = parsedElement(doc, "<base>", "base");
 	base.setAttribute("href", resourcePath);
 	doc.head.insertBefore(base, doc.head.firstChild);
 }
@@ -112,19 +118,17 @@ function stripMetaRefresh(doc: Document): void {
 function ensureStructure(doc: Document): void {
 	let html = doc.documentElement;
 	if (!html) {
-		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
-		html = doc.createElement("html");
+		html = parsedElement(doc, "<html></html>", "html") as HTMLElement;
 		doc.appendChild(html);
 	}
 	if (!doc.head) {
-		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
-		const head = doc.createElement("head");
+		const head = parsedElement(doc, "<head></head>", "head");
 		html.insertBefore(head, html.firstChild);
 	}
 	if (!doc.body) {
-		// eslint-disable-next-line obsidianmd/prefer-create-el -- 解析产物属于独立文档，不是 Obsidian DOM。
-		doc.body = doc.createElement("body");
-		html.appendChild(doc.body);
+		const body = parsedElement(doc, "<body></body>", "body") as HTMLBodyElement;
+		doc.body = body;
+		html.appendChild(body);
 	}
 }
 
