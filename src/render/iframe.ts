@@ -18,7 +18,7 @@ import { hasExecutableScript, isJavaScriptUrl } from "./script-permission";
 export const FRAME_SANDBOX = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 
 export interface BuildDocOptions {
-	/** getResourcePath(file) 的结果，用于 <base href>。 */
+	/** getResourcePath(file) 的结果，用作相对 URL 的基准。 */
 	resourcePath: string;
 	/** 注入的 fetch 实现；单测时可替换。 */
 	fetchText?: FetchText;
@@ -26,15 +26,83 @@ export interface BuildDocOptions {
 	onScriptDetected?: () => void;
 }
 
-/** 普通链接交给外部浏览器，脚本链接留在当前沙箱内。 */
+const HREF_ATTRS = ["href", "xlink:href"] as const;
+
+/** 协议、协议相对、根路径与页内锚点：不按「指向当前文件」解析。 */
+const NON_FILE_RELATIVE_URL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i;
+
+/**
+ * 指向当前文档自身的锚点（`#x` 或 `file.html#x`）收敛成 `about:srcdoc#x`；
+ * 其余返回 null。
+ *
+ * srcdoc 的 document base URL 继承父页面地址或注入的 `<base href>`，
+ * 直接写 `#x` 会按该地址解析并把 iframe 导航走；只有显式的 `about:srcdoc#x`
+ * 才是同一文档内的锚点跳转。
+ */
+function localFragment(href: string, baseUrl: string): string | null {
+	const trimmed = href.trim();
+	if (trimmed.startsWith("#")) return `about:srcdoc${trimmed}`;
+	if (NON_FILE_RELATIVE_URL.test(trimmed)) return null;
+	try {
+		const target = new URL(trimmed, baseUrl);
+		const current = new URL(baseUrl);
+		if (target.href.split("#")[0] !== current.href.split("#")[0] || !target.hash) return null;
+		return `about:srcdoc${target.hash}`;
+	} catch {
+		return null;
+	}
+}
+
+/** 页内锚点是否已被收敛为当前 srcdoc 文档内的 `about:srcdoc#...`。 */
+function isInPageAnchor(href: string): boolean {
+	const trimmed = href.trim();
+	return trimmed.startsWith("#") || trimmed.startsWith("about:srcdoc#");
+}
+
+/** 给普通链接补 target=_blank 与 rel；脚本链接和页内锚点留在当前沙箱内。 */
 function hardenLinks(doc: Document): void {
-	for (const anchor of doc.querySelectorAll("a[href], area[href]")) {
-		if (isJavaScriptUrl(anchor.getAttribute("href") ?? "")) {
-			anchor.setAttribute("target", "_self");
-		} else if (anchor.localName === "a") {
-			anchor.setAttribute("target", "_blank");
-			anchor.setAttribute("rel", "noopener noreferrer");
+	for (const link of doc.querySelectorAll("a, area")) {
+		const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+		if (href === null) continue;
+		if (isJavaScriptUrl(href)) {
+			link.setAttribute("target", "_self");
+		} else if (isInPageAnchor(href)) {
+			// 页内目录/锚点必须在卡片里滚动，不能被 target=_blank 送进弹窗。
+			link.removeAttribute("target");
+		} else {
+			link.setAttribute("target", "_blank");
+			link.setAttribute("rel", "noopener noreferrer");
 		}
+	}
+}
+
+/** 仅改写 `<a>` / `<area>` 的页内锚点；相对资源继续由 `<base href>` 统一解析。 */
+function rewriteFragmentAnchors(doc: Document, baseUrl: string): void {
+	for (const link of doc.querySelectorAll("a, area")) {
+		for (const attr of HREF_ATTRS) {
+			const value = link.getAttribute(attr);
+			if (value === null) continue;
+			const fragment = localFragment(value, baseUrl);
+			if (fragment) link.setAttribute(attr, fragment);
+		}
+	}
+}
+
+/**
+ * 保留唯一 `<base href>`：相对图片、脚本、样式与根路径由它按 HTML 文件地址解析。
+ * 不透明脚本沙箱中的 app:// 资源另受浏览器限制，不依赖这里。
+ */
+function injectBase(doc: Document, resourcePath: string): void {
+	for (const base of Array.from(doc.querySelectorAll("base"))) base.remove();
+	const base = doc.createElement("base");
+	base.setAttribute("href", resourcePath);
+	doc.head.insertBefore(base, doc.head.firstChild);
+}
+
+/** 移除 meta refresh：它会在卡片内触发自导航，绕过链接加固。 */
+function stripMetaRefresh(doc: Document): void {
+	for (const meta of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
+		if ((meta.getAttribute("http-equiv") ?? "").trim().toLowerCase() === "refresh") meta.remove();
 	}
 }
 
@@ -74,20 +142,11 @@ function normalizeCharset(doc: Document): void {
 	}
 }
 
-/** 把 <base> 插到 head 首位，让它先于任何相对引用生效。 */
-function injectBase(doc: Document, resourcePath: string): void {
-	const existing = doc.head.querySelector("base");
-	if (existing) existing.remove();
-	const base = doc.createElement("base");
-	base.setAttribute("href", resourcePath);
-	doc.head.insertBefore(base, doc.head.firstChild);
-}
-
 /**
  * 构建要写进 iframe srcdoc 的完整文档。
  *
- * 顺序很重要：先结构兜底 → 注入 base → 内联样式表（此时相对路径按 base 解析）
- * → 硬化链接 → 序列化。
+ * 顺序很重要：先结构兜底 → 移除 meta refresh → 注入唯一 base → 内联样式表
+ * → 改写页内锚点 → 硬化链接 → 序列化。
  */
 export async function buildFrameDocument(html: string, options: BuildDocOptions): Promise<string> {
 	const parser = new DOMParser();
@@ -95,6 +154,7 @@ export async function buildFrameDocument(html: string, options: BuildDocOptions)
 	if (options.onScriptDetected && hasExecutableScript(doc)) options.onScriptDetected();
 	ensureStructure(doc);
 	normalizeCharset(doc);
+	stripMetaRefresh(doc);
 	injectBase(doc, options.resourcePath);
 
 	const fetchText: FetchText =
@@ -112,6 +172,7 @@ export async function buildFrameDocument(html: string, options: BuildDocOptions)
 		options.onError?.(`样式内联异常: ${String(error)}`);
 	}
 
+	rewriteFragmentAnchors(doc, options.resourcePath);
 	hardenLinks(doc);
 
 	const doctype = /^\s*<!doctype/i.test(html) ? "<!DOCTYPE html>" : "";

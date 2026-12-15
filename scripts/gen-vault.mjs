@@ -51,8 +51,11 @@ await writeFile(
   <div class="with-bg" id="bg">背景图经 url() 重写</div>
   <div class="gradient" id="gradient">渐变不该被改坏</div>
   <a href="https://example.com/page" id="link-out">外部链接</a>
+  <a href="#anchor-target" id="link-local">跳到页内目标</a>
+  <img id="rel-img" src="./external/pic.png" alt="" width="1" height="1">
   <!-- 撑到 1200px：如果测高没生效，卡片会只有默认高度 -->
   <div style="height: 1200px"></div>
+  <p id="anchor-target">页内锚点目标</p>
 </body>
 </html>
 `,

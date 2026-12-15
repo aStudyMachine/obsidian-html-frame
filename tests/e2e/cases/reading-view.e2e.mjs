@@ -88,9 +88,44 @@ export async function run(context) {
     const link = doc?.getElementById('link-out');
     return link ? { target: link.getAttribute('target'), rel: link.getAttribute('rel') } : null;
   })()`);
-	if (!anchor || anchor.target !== "_blank" || !anchor.rel?.includes("noopener")) {
-		throw new Error(`外部链接未加固：${JSON.stringify(anchor)}`);
-	}
+        if (!anchor || anchor.target !== "_blank" || !anchor.rel?.includes("noopener")) {
+                throw new Error(`外部链接未加固：${JSON.stringify(anchor)}`);
+        }
+
+        // 6b. 页内锚点：卡片内滚动到目标，不补 target=_blank，也不离开当前文档
+        await page.ev(`(${CARD_IFRAME})[0]?.contentDocument?.getElementById('link-local')?.click()`);
+        const anchorState = await waitFor(() => page.ev(`(() => {
+    const doc = (${CARD_IFRAME})[0]?.contentDocument;
+    if (!doc) return null;
+    const scroll = doc.scrollingElement?.scrollTop ?? 0;
+    if (scroll <= 100) return null;
+    const link = doc.getElementById('link-local');
+    const target = doc.getElementById('anchor-target');
+    return {
+      targetAttr: link?.getAttribute('target'),
+      href: link?.getAttribute('href'),
+      base: doc.querySelector('base')?.getAttribute('href'),
+      scroll,
+      top: Math.round(target?.getBoundingClientRect().top ?? -1),
+    };
+  })()`), { timeout: 5000, label: "页内锚点滚动到目标" });
+        if (anchorState.targetAttr !== null || anchorState.href !== "about:srcdoc#anchor-target") {
+                throw new Error(`页内锚点未保留在卡片内：${JSON.stringify(anchorState)}`);
+        }
+        if (!anchorState.base?.split(/[?#]/)[0].endsWith("/assets/sample.html")) {
+                throw new Error(`缺少指向 HTML 文件的 base：${JSON.stringify(anchorState)}`);
+        }
+        // 6c. 相对图片由 base 按 HTML 文件位置解析并加载
+        const relativeImageWidth = await page.ev(`(() => {
+    const img = (${CARD_IFRAME})[0]?.contentDocument?.getElementById('rel-img');
+    return img ? { src: img.src, width: img.naturalWidth } : null;
+  })()`);
+        if (!relativeImageWidth || relativeImageWidth.width !== 1 || !relativeImageWidth.src.split(/[?#]/)[0].endsWith("/assets/external/pic.png")) {
+                throw new Error(`相对图片未按 HTML 文件地址解析：${JSON.stringify(relativeImageWidth)}`);
+        }
+        if (anchorState.top < 0 || anchorState.top > 700) {
+                throw new Error(`页内锚点目标未滚入视口：${JSON.stringify(anchorState)}`);
+        }
 
 	// 7. 渐变里的 url(#local) 不能被改写成绝对地址（会被浏览器丢弃）
 	const gradient = await page.ev(`(() => {

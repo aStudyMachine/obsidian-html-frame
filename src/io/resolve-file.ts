@@ -2,7 +2,7 @@ import { App, TFile } from "obsidian";
 
 export interface ResolvedEmbed {
 	file: TFile;
-	/** getResourcePath(file)，用作 <base href> 与样式表相对路径的基准。 */
+	/** getResourcePath(file)，用作相对 URL 与样式表相对路径的基准。 */
 	resourcePath: string;
 }
 

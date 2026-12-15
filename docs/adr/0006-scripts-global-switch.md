@@ -29,7 +29,7 @@ ADR-0001 定下了 `sandbox="allow-same-origin"`，因为不这么写就拿不�
 ## 其他沙箱相关约束
 
 - `allow-popups` 与 `allow-popups-to-escape-sandbox` 是为了让内容里的 `<a target="_blank">` 能在系统浏览器打开。没有 `allow-popups` 时，沙箱会静默拦下所有弹窗，链接点了毫无反应。
-- 解析 HTML 时给所有 `<a>` 补 `target="_blank"` 和 `rel="noopener noreferrer"`。规则只有一条：**点链接就离开 Obsidian**。不做「站内链接用 Obsidian 打开」的桥接，那需要 `postMessage` + 路径反查，且在脚本关闭时根本跑不起来。
+- 解析 HTML 时给所有 `<a>` 补 `target="_blank"` 和 `rel="noopener noreferrer"`。规则只有一条：**点链接就离开 Obsidian**。不做「站内链接用 Obsidian 打开」的桥接，那需要 `postMessage` + 路径反查，且在脚本关闭时根本跑不起来。页内锚点（`#x` 或指向当前文件的 `file.html#x`）例外，留在卡片 iframe 内滚动，见 [ADR-0019](0019-srcdoc-base-and-anchors.md)。
 - 不设置 `allow-top-navigation`：内容不能把整个 Obsidian 窗口导航走。
 - 不设置 `allow-forms`：表单提交会把 iframe 导航到响应页，卡片变白；没有表单需求的场景不值得为此放开。
 

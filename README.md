@@ -69,7 +69,8 @@ Card sizes are under **Card size**, and card styling is under **Card appearance*
 - Supported embeds are local HTML file links such as `![[report.html]]`. Inline HTML and remote page URLs are outside this scope.
 - JavaScript is off by default. When a card or expanded viewer detects JavaScript, choose **Enable for this file** to run the current version of a file you trust. Turning off **Allow HTML scripts** under **Rendering & interactions** stops running scripts and clears approvals. Editing an approved HTML file requires approval for the new version.
 - Approved pages run in an isolated iframe. Cards use their specified height or the vault's height limit. For pages that need browser storage, form submissions, or other APIs restricted by the sandbox, use **Open in browser**.
-- Links in rendered content open externally. When printing or exporting to PDF, the card displays a placeholder.
+- Ordinary links open externally; in-page anchors (`#...`) and links to the current HTML file (`file.html#...`) scroll inside the card. Scripts that insert anchors at runtime are not rewritten automatically; call `scrollIntoView()` or target `about:srcdoc#...`. When printing or exporting to PDF, the card displays a placeholder.
+- Relative URLs resolve against the HTML file via a single kept `<base>`. Root-relative `/...` and protocol-relative `//...` URLs keep `app://` semantics instead of resolving to the vault root or HTTPS; prefer relative paths or full `https://` URLs. `<meta http-equiv="refresh">` is removed so cards cannot navigate themselves away.
 - HTML Frame has no telemetry or backend. When an embedded file references remote stylesheets, images, fonts, or other resources, the plugin or Obsidian's web renderer may request those resources from their specified hosts. For offline use, keep resources inside the vault and reference them with relative paths.
 
 ## Work with an agent

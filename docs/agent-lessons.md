@@ -199,6 +199,16 @@
 
 **对策**：给 `.html-frame-settings .setting-group > .setting-items` 设置 `display: flow-root` 建立 BFC，并用 `--setting-items-padding-x` 统一预览卡片四周留白。[样式](../styles.css) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
 
+### 1.16 保留唯一 `<base>`，只把页内锚点收敛到 `about:srcdoc#x`
+
+**现象**：授权脚本的 HTML 卡片里点击目录链接 `#sum` 不滚动，有时还弹出新窗口。
+
+**根因**：srcdoc 文档继承父页面 base URL，注入的 `<base href="<HTML 文件>">` 会把 `#sum` 解析成 `app://.../file.html#sum`；`hardenLinks` 又给所有 `<a>` 补 `target="_blank"`。
+
+**对策**：保留唯一 `<base>`（移除作者 base 后插到 head 首位），不改写普通相对 URL；只对 `a`/`area` 的 `href` 与 `xlink:href` 把 `#x` 与指向当前文件的 `file.html#x` 收敛为 `about:srcdoc#x`，页内锚点不补 target/rel；移除 `meta[http-equiv="refresh"]`。动态脚本插入的锚点不经过解析阶段，需自行 `scrollIntoView()` 或写 `about:srcdoc#x`。
+
+**沙箱实证**：授权脚本 iframe 是不透明源，`app://` 的 `fetch` 和图片无论相对/绝对地址都被拦截（`TypeError: Failed to fetch` / `img onerror`），不要把运行时本地 fetch 当作 base 的验收条件；静态相对图片放在 `reading-view` 验证，授权锚点放在 `embed-urls` 验证。契约见 [ADR-0019](adr/0019-srcdoc-base-and-anchors.md)、[iframe 单测](../tests/render/iframe.test.ts) 与 [锚点 E2E](../tests/e2e/cases/embed-urls.e2e.mjs)。
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
@@ -356,6 +366,10 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **根因**：`AGENTS.md` 旧规则写成「修改渲染或交互后跑全量 strict」，没有区分开发迭代和最终验证，也没有提示 e2e 运行器的 `--only` 与部署脚本的 `--css-only`。Agent 不确定影响面时会选择最保险的全量回归。
 
 **对策**：按改动范围分层验证（见 [`AGENTS.md`](../AGENTS.md) 测试段）：仅样式微调迭代跑 `npm run test:e2e -- --only=settings --strict`；仅 CSS 部署用 `npm run deploy -- <库名> --css-only`，刚构建过用 `--no-check`；全量 strict 每个提交/交付批次最多跑一次，同一轮连续微调合并验证，发版仍按[发版 Skill](../.agents/skills/html-frame-release/SKILL.md)执行。不要新增判断「是否该跑全量」的 lint 或 hook：脚本无法区分开发迭代与最终验证，硬门禁留给发布阶段的 clean build、全量 strict 和 ESLint 预检。
+
+### 3.12 移除平台机制前先列职责矩阵
+
+**现象**：为修 `#sum` 不滚动，一度打算删掉 `<base>` 并改成维护静态 URL 属性清单；复盘时才发现这会把相对图片、`srcset`、`poster`、`<style>` 内外 `url()`、`<template>`、根相对/协议相对路径等解析责任全压回插件，规则会持续漏项。**根因**：只看到了 `<base>` 与页内锚点冲突这一条副作用，没有先列出它承担的全部语义；同时误以为删 base 会让授权脚本的相对 `fetch` 回归，实测不透明沙箱无论相对/绝对、带不带 base 都拦截 `app://` 资源。**对策**：移除或替换平台机制前先列「机制 → 覆盖路径 → 现有测试」职责矩阵，逐项在目标沙箱实测（相对与绝对地址对照）后再决定保留、局部改写或替换；契约测试和 E2E 同时覆盖静态与脚本场景（见 §1.16）。
 
 ## 4. 本地部署
 

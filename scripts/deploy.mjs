@@ -152,8 +152,16 @@ for (const target of targets) {
 	}
 }
 
+function obsidianCliAvailable() {
+        const result = spawnSync("obsidian", ["--help"], { stdio: "ignore", windowsHide: true, timeout: 5000 });
+        return !result.error && result.status === 0;
+}
+
 if (flags.has("--restart")) restartObsidian(targets[0]);
-else {
-	console.log('\n库已打开且库名唯一时，可用 Obsidian CLI 重载：obsidian vault="<库名>" plugin:reload id=html-frame');
-	console.log("也可在目标库的第三方插件设置中关闭再启用 HTML Frame。");
+else if (obsidianCliAvailable()) {
+        console.log('\n可用 Obsidian CLI 重载：obsidian vault="<库名>" plugin:reload id=html-frame');
+        console.log("也可在目标库的第三方插件设置中关闭再启用 HTML Frame。");
+} else {
+        console.log("\n未检测到可用的 obsidian 命令：仅拷贝产物不会让已打开的库生效。");
+        console.log("请在目标库的第三方插件设置中关闭再启用 HTML Frame，或重启 Obsidian。");
 }
