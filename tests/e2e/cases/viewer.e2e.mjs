@@ -187,7 +187,8 @@ export async function run(context) {
 		const outer = widget.getBoundingClientRect();
 		const inner = card.getBoundingClientRect();
 		const x = inner.left + inner.width / 2;
-		const y = (outer.top + inner.top) / 2;
+		// 卡片上边距已归零，改取卡片下方的留白做坐标点击。
+		const y = (inner.bottom + outer.bottom) / 2;
 		return document.elementFromPoint(x, y) === widget ? { x, y } : null;
 	})()`), { label: "原生嵌入外框可点击区域" });
 	await clickAt(page, gutter);

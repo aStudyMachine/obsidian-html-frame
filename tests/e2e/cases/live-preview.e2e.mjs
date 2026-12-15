@@ -83,6 +83,24 @@ export async function run(context) {
 	if (shell.insetLeft !== 0) {
 		throw new Error(`卡片相对 widget 左右内缩 ${shell.insetLeft}px（应与文本列对齐）`);
 	}
+	if (shell.gapTop !== 0) {
+		throw new Error(`卡片上方还留着 ${shell.gapTop}px 留白（工具条应贴着正文）`);
+	}
+
+	// 2c. 工具条贴着卡片上边缘：工具栏上内边距和卡片上边距都归零后，图标顶到卡片顶应 ≤ 1px。
+	const toolbar = await page.ev(`(() => {
+    const card = (${CARD})[0];
+    const bar = card?.querySelector('.html-frame-toolbar');
+    const buttons = bar ? [...bar.querySelectorAll('button')] : [];
+    if (!card || !buttons.length) return null;
+    const cardTop = card.getBoundingClientRect().top;
+    const iconTop = Math.min(...buttons.map((b) => b.getBoundingClientRect().top));
+    return { iconTop: Math.round(iconTop - cardTop) };
+  })()`);
+	if (!toolbar) throw new Error("拿不到工具条按钮，无法验证图标上方的留白");
+	if (toolbar.iconTop > 1) {
+		throw new Error(`工具条图标距卡片顶还有 ${toolbar.iconTop}px 留白`);
+	}
 
 	// 3. 高度：卡片要真的把 widget 撑起来（embed.md 的 token 是 height: 700px），否则后文被压
 	await waitFor(() => page.ev(`(() => {

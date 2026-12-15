@@ -207,6 +207,14 @@
 
 **对策**：在 `.internal-embed.html-frame-guarded` 上同时中和 `padding: 0`、`background-color: transparent`、`border-radius: 0`，只改 `cursor` 不够。验证不能只看 `elementFromPoint`（它只说明命中了谁），要读 widget 根的计算样式并比较卡片与 widget 的 `getBoundingClientRect()` 左边界。[样式](../styles.css) · [实时预览 E2E](../tests/e2e/cases/live-preview.e2e.mjs)
 
+### 1.17 卡片上方的留白是多层叠加的，别只改一层
+
+**现象**：用户反馈「卡片上方留白太多」，压掉一层后仍有一块。
+
+**根因**：同一块空白由三层叠成 —— 笔记里的空行（每行 24px）、`.html-frame-card` 的 `margin-top`、`.html-frame-toolbar` 的 `padding-top`。只看截图分不清是哪一层，容易改错对象（改完插件样式，剩下的其实是用户笔记里的空行）。
+
+**对策**：先用 `npm run probe` 打出整条盒模型链，看清每层给了多少再动手。压掉卡片上边距时注意 `margin: 0.5em 0` 是简写、同时管上下，要拆成 `margin: 0 0 0.5em` 才能只动顶部。工具条收窄后，`viewer.e2e.mjs` 里靠「上方留白中点」做坐标点击的用例会落到工具条上，改取下方那条；并补一条断言钉住「图标距卡片顶 ≤ 1px」。[留白定位](../README.zh-CN.md#留白与边距定位)
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
@@ -356,6 +364,14 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 **根因**：文件内容、元数据索引、编辑器缓冲区和渲染各自更新。看到卡片只能确认发生过渲染。
 
 **对策**：先等目标嵌入进入索引。切到实时预览后，等活动编辑器内容与预期快照一致，再进行下一次写入。编辑后分别检查笔记全文和卡片尺寸，确认重复嵌入中只有目标被修改。见[单卡片尺寸 E2E](../tests/e2e/cases/card-size.e2e.mjs)。
+
+### 3.11 量几何前先确认拿到的是可见那份
+
+**现象**：`npm run probe` 或临时脚本量出来的宽高全是 0，`elementFromPoint` 也命中不到预期元素。
+
+**根因**：同一个 leaf 里两种宿主视图并存（见 3.2），`document.querySelector` 可能选中隐藏副本；此外复制真实库时若没删 `.obsidian/workspace.json`，新实例会沿用旧窗口布局，卡片同样量到 0。
+
+**对策**：选元素一律用 `[...document.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0)`，复制库后删掉 `workspace.json`。量之前轮询等目标宽高 > 0，别用固定 sleep。[留白定位](../README.zh-CN.md#留白与边距定位)
 
 ## 4. 本地部署
 

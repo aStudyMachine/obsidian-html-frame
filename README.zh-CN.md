@@ -150,7 +150,25 @@ npm run test:e2e       # CDP 端到端（需要本机装 Obsidian）
 npm run guard          # 检查 src/ 里没有 node/electron 静态导入
 npm run check          # guard + build + test
 npm run deploy -- <库名>   # 部署到本机某个库的 .obsidian/plugins/html-frame
+npm run probe -- --vault <库名> --note <库内路径>   # 在真实库里定位某块留白是谁给的
 ```
+
+### 留白与边距定位
+
+`npm run probe` 在真实库里打开指定笔记，把目标元素到编辑器的整条盒模型链打出来：每层的 rect / margin / padding / border、相邻两层的间距是谁给的、间距里命中哪个元素、上方最近的正文块有多远。调整卡片留白前先跑一次，不必靠猜。
+
+```bash
+# 目标默认是卡片；换选择器就量别的元素
+npm run probe -- --vault Vault --note "路径/笔记.md" --selector ".html-frame-toolbar button"
+
+# 注入一份样式再量一次，对比改前改后
+npm run probe -- --vault Vault --note "路径/笔记.md" --css "旧样式=.html-frame-card{margin-top:0.5em!important}"
+
+# 顺手截图（临时目录外另存），或只要 JSON 给别的脚本消费
+npm run probe -- --vault Vault --note "路径/笔记.md" --shot probe.png --json
+```
+
+探针跑的是**工作区当前构建**（先 `npm run build`）；加 `--deployed` 则量库里已装的那份。
 
 ### 本地部署与重载
 
