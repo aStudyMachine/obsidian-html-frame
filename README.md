@@ -59,15 +59,15 @@ Choose **Expand** to open a viewer within Obsidian. Drag an edge or corner to re
 | Default width | Full note width | Full, 80%, or custom. Per-embed sizing takes precedence. |
 | Maximum card height | 70% of the window height | Compact, standard, tall, or custom. Taller content scrolls inside the card. |
 | Min card height | `120px` | Reserves space during loading and sets a minimum for short content. |
-| Card appearance | Follow the Obsidian theme | Theme, borderless, or custom, with a live preview. |
+| Appearance mode | Follow the Obsidian theme | Theme, borderless, or custom, with a live preview. Choosing Custom expands the custom styles panel. |
 | Auto-hide card toolbar | Off | When enabled, reveals the toolbar on card hover or keyboard focus. It remains visible on touch devices. |
 
-Card controls are under **Appearance**. **Rendering** contains script permissions and lazy loading, which is on by default. Expand **Advanced** for the HTML file size limit, debug logging, and Agent Skill installation. Page colors come from the HTML file. The host color scheme is available to the page through `prefers-color-scheme`.
+Card sizes are under **Card size**, and card styling is under **Card appearance**. **Rendering & interactions** contains script permissions, toolbar visibility, and lazy loading, which is on by default. Expand **Advanced** for the HTML file size limit, debug logging, and Agent Skill installation. Page colors come from the HTML file. The host color scheme is available to the page through `prefers-color-scheme`.
 
 ## Compatibility and network access
 
 - Supported embeds are local HTML file links such as `![[report.html]]`. Inline HTML and remote page URLs are outside this scope.
-- JavaScript is off by default. When a card or expanded viewer detects JavaScript, choose **Enable for this file** to run the current version of a file you trust. Turning off **Allow HTML scripts** under **Rendering** stops running scripts and clears approvals. Editing an approved HTML file requires approval for the new version.
+- JavaScript is off by default. When a card or expanded viewer detects JavaScript, choose **Enable for this file** to run the current version of a file you trust. Turning off **Allow HTML scripts** under **Rendering & interactions** stops running scripts and clears approvals. Editing an approved HTML file requires approval for the new version.
 - Approved pages run in an isolated iframe. Cards use their specified height or the vault's height limit. For pages that need browser storage, form submissions, or other APIs restricted by the sandbox, use **Open in browser**.
 - Links in rendered content open externally. When printing or exporting to PDF, the card displays a placeholder.
 - HTML Frame has no telemetry or backend. When an embedded file references remote stylesheets, images, fonts, or other resources, the plugin or Obsidian's web renderer may request those resources from their specified hosts. For offline use, keep resources inside the vault and reference them with relative paths.

@@ -90,13 +90,16 @@ export async function run({ page }) {
 		controls: Array.from(group.querySelectorAll('[aria-label]'), (control) => control.ariaLabel),
 	}))`);
 	const chinese = groups[0]?.name === "通用";
-	assert.deepEqual(groups.map((group) => group.name), chinese
-		? ["通用", "外观", "渲染", "进阶"]
-		: ["General", "Appearance", "Rendering", "Advanced"]);
-	assert.ok(groups[0].controls.includes(chinese ? "界面语言" : "Language"));
-	assert.ok(groups[1].controls.includes(chinese ? "卡片最小高度" : "Min card height"));
-	assert.ok(groups[2].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
-	assert.ok(groups[3].controls.includes(chinese ? "调试日志" : "Debug logging"));
+        assert.deepEqual(groups.map((group) => group.name), chinese
+                ? ["通用", "卡片尺寸", "卡片外观", "渲染与交互", "进阶"]
+                : ["General", "Card size", "Card appearance", "Rendering & interactions", "Advanced"]);
+        assert.ok(groups[0].controls.includes(chinese ? "界面语言" : "Language"));
+        assert.ok(groups[1].controls.includes(chinese ? "卡片最小高度" : "Min card height"));
+        assert.ok(groups[2].controls.includes(chinese ? "外观模式" : "Appearance mode"));
+        assert.ok(groups[3].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
+        assert.ok(groups[3].controls.includes(chinese ? "自动隐藏卡片工具条" : "Auto-hide card toolbar"));
+        assert.ok(groups[4].controls.includes(chinese ? "调试日志" : "Debug logging"));
+        assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), true);
 	const advanced = `document.querySelector('${panel} details.html-frame-settings-section')`;
 	assert.equal(await page.ev(`${advanced}.open`), false);
 	const installButton = `${advanced}.querySelector('button')`;
@@ -118,8 +121,9 @@ export async function run({ page }) {
 
 	await changeSelect(page, labels.appearance, "borderless");
 	assert.equal(await page.ev(`getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).borderTopStyle`), "none");
-	await changeSelect(page, labels.appearance, "custom");
-	const picker = `document.querySelector('${panel} input[type="color"]')`;
+        await changeSelect(page, labels.appearance, "custom");
+        assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), false);
+        const picker = `document.querySelector('${panel} input[type="color"]')`;
 	const previewColor = `getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).backgroundColor`;
 	assert.equal(await page.ev(`${picker}.getClientRects().length`), 1);
 	await page.ev(`${picker}.value = '#395778'; ${picker}.dispatchEvent(new Event('input'))`);

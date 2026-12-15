@@ -69,13 +69,17 @@ it("设置按用途分组，进阶只放低频设置", () => {
 	const { containerEl } = makeTab();
 	const headings = Array.from(containerEl.querySelectorAll("h2, .html-frame-settings-section > summary"));
 	expect(headings.map((heading) => heading.textContent)).toEqual([
-		t("settings.general"), t("settings.appearance"), t("settings.rendering"), t("settings.advanced"),
+		t("settings.general"), t("settings.cardSize"), t("settings.appearance"), t("settings.rendering"), t("settings.advanced"),
 	]);
-	const [general, appearance, rendering, advanced] = headings.map((heading) => heading.parentElement!);
+	const [general, cardSize, appearance, rendering, advanced] = headings.map((heading) => heading.parentElement!);
 	expect(general.querySelector(`[aria-label="${t("settings.language.name")}"]`)).not.toBeNull();
-	expect(appearance.querySelector(`[aria-label="${t("settings.minHeight.name")}"]`)).not.toBeNull();
+	expect(cardSize.querySelector(`[aria-label="${t("settings.minHeight.name")}"]`)).not.toBeNull();
+	expect(cardSize.querySelector(`[aria-label="${t("settings.maxHeight.name")}"]`)).not.toBeNull();
+	expect(appearance.querySelector(`[aria-label="${t("settings.appearance.name")}"]`)).not.toBeNull();
+	expect(appearance.querySelector(".html-frame-settings-example")).not.toBeNull();
 	expect(rendering.querySelector(`[aria-label="${t("settings.allowHtmlScripts.name")}"]`)).not.toBeNull();
 	expect(rendering.querySelector(`[aria-label="${t("settings.lazyMount.name")}"]`)).not.toBeNull();
+	expect(rendering.querySelector(`[aria-label="${t("settings.autoHideToolbar.name")}"]`)).not.toBeNull();
 	expect(advanced.querySelector(`[aria-label="${t("settings.debug.name")}"]`)).not.toBeNull();
 	expect(advanced.querySelector("button")?.textContent).toBe(t("agentSkill.open"));
 });
@@ -103,6 +107,24 @@ describe("设置页：预设与已有自定义值", () => {
 		change(width, "80%");
 		expect(settings).toMatchObject({ maxHeight: "45vh", defaultWidth: "80%", appearance });
 		expect(saveSettings).toHaveBeenCalledTimes(2);
+	});
+
+	it("自定义样式收进外观模式下的子面板", () => {
+		const { containerEl } = makeTab();
+		const subgroup = containerEl.querySelector<HTMLElement>(".html-frame-settings-subgroup")!;
+		expect(subgroup.hidden).toBe(true);
+		expect(subgroup.querySelector(".html-frame-settings-subgroup-heading")?.textContent)
+			.toContain(t("settings.appearance.custom"));
+
+		const appearance = select(containerEl, "settings.appearance.name");
+		change(appearance, "custom");
+		expect(subgroup.hidden).toBe(false);
+		expect(subgroup.querySelector(`[aria-label="${t("settings.appearance.radius.name")}"]`)).not.toBeNull();
+		const customRowCount = subgroup.querySelectorAll(".setting-item").length;
+		change(appearance, "borderless");
+		expect(subgroup.hidden).toBe(true);
+		change(appearance, "custom");
+		expect(subgroup.querySelectorAll(".setting-item")).toHaveLength(customRowCount);
 	});
 
 	it("自定义外观即时预览，切换预设后可以恢复", () => {

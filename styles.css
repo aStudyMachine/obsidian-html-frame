@@ -493,8 +493,40 @@
 }
 
 .html-frame-settings-example {
-	margin: 0.75rem 0;
-	box-sizing: border-box;
+    margin: 0.75rem var(--setting-items-padding-x, 16px);
+    box-sizing: border-box;
+}
+
+/* 二级子面板：把卡片外观的自定义控件收拢到模式行之下。 */
+.html-frame-settings-subgroup {
+    margin: 0.25rem var(--setting-items-padding-x, 16px) 0.75rem;
+    padding-inline-start: 0.75rem;
+    border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.html-frame-settings-subgroup-heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    align-items: baseline;
+    padding: 0.5rem 8px;
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-semibold, 600);
+    color: var(--text-muted);
+}
+
+.html-frame-settings-subgroup-desc {
+    font-weight: var(--font-normal, 400);
+}
+
+.html-frame-settings-subgroup > .setting-item,
+.html-frame-settings-subgroup > .html-frame-settings-details > summary.setting-item,
+.html-frame-settings-subgroup details .setting-item {
+    padding-inline: 8px 0;
+}
+
+.html-frame-settings-subgroup > :is(.setting-item, details) + :is(.setting-item, details) {
+    border-top: 1px solid var(--background-modifier-border);
 }
 
 .html-frame-settings-example-content {
@@ -522,7 +554,18 @@
 		margin-inline-end: 0;
 	}
 
-	.html-frame-settings .setting-item-control {
-		justify-content: flex-start;
-	}
+    .html-frame-settings .setting-item-control {
+            justify-content: flex-start;
+    }
+
+    .html-frame-settings-subgroup {
+            margin-inline: min(8px, 2cqi);
+            padding-inline-start: 0.5rem;
+    }
+
+    .html-frame-settings-subgroup > .setting-item,
+    .html-frame-settings-subgroup > .html-frame-settings-details > summary.setting-item,
+    .html-frame-settings-subgroup details .setting-item {
+            padding-inline: min(8px, 2cqi) 0;
+    }
 }

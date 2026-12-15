@@ -154,29 +154,22 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			});
 		});
 
-		const appearance = new SettingGroup(panel).setHeading(t("settings.appearance")).listEl;
-		this.addPreset(appearance, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
+		const cardSize = new SettingGroup(panel).setHeading(t("settings.cardSize")).listEl;
+		this.addPreset(cardSize, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
 			settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
 			return this.save();
 		});
-		this.addPreset(appearance, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
+		this.addPreset(cardSize, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
 			settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
 			return this.save();
 		});
-		this.addText(appearance, t("settings.minHeight.name"), settings.minHeight, (value) => {
+		this.addText(cardSize, t("settings.minHeight.name"), settings.minHeight, (value) => {
 			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
 			return this.save();
 		}, t("settings.minHeight.desc"));
-		this.addAppearance(appearance);
 
-		const toolbarName = t("settings.autoHideToolbar.name");
-		new Setting(appearance).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", toolbarName);
-			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
-				settings.autoHideToolbar = value;
-				return this.save();
-			});
-		});
+		const appearance = new SettingGroup(panel).setHeading(t("settings.appearance")).listEl;
+		this.addAppearance(appearance);
 
 		this.addRendering(panel);
 		this.addAdvanced(panel);
@@ -219,13 +212,16 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 
 	private addAppearance(panel: HTMLElement): void {
 		const settings = this.plugin.settings;
-		const appearanceName = t("settings.appearance.name");
-		const row = new Setting(panel).setName(appearanceName);
 		const example = panel.createDiv({ cls: "html-frame-surface html-frame-settings-example" });
 		const sample = example.createDiv({ cls: "html-frame-settings-example-content" });
 		sample.createEl("strong", { text: t("settings.appearance.preview") });
 
-		const custom = panel.createDiv();
+		const appearanceName = t("settings.appearance.name");
+		const row = new Setting(panel).setName(appearanceName);
+		const custom = panel.createDiv({ cls: "html-frame-settings-subgroup" });
+		const heading = custom.createDiv({ cls: "html-frame-settings-subgroup-heading" });
+		heading.createSpan({ text: t("settings.appearance.custom") });
+		heading.createSpan({ cls: "html-frame-settings-subgroup-desc", text: t("settings.appearance.custom.desc") });
 		const appearance = settings.appearance;
 		const hasOtherOverrides = Boolean(appearance.radius || appearance.padding || appearance.background);
 		let legacyMode: NonNullable<HtmlFrameSettings["appearanceMode"]> = "theme";
@@ -235,7 +231,13 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		custom.hidden = selected !== "custom";
 
 		applyCardAppearance(example, settings);
-		if (!custom.hidden) this.addCustomAppearance(custom, example);
+		let customBuilt = false;
+		const buildCustom = () => {
+			if (customBuilt) return;
+			customBuilt = true;
+			this.addCustomAppearance(custom, example);
+		};
+		if (!custom.hidden) buildCustom();
 
 		row.addDropdown((dropdown) => {
 			dropdown.selectEl.setAttribute("aria-label", appearanceName);
@@ -248,7 +250,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 					settings.appearanceMode = value as HtmlFrameSettings["appearanceMode"];
 					custom.hidden = value !== "custom";
 					applyCardAppearance(example, settings);
-					if (!custom.hidden && !custom.hasChildNodes()) this.addCustomAppearance(custom, example);
+					if (!custom.hidden) buildCustom();
 					return this.save();
 				});
 		});
@@ -337,6 +339,15 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		new Setting(rendering).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
 			toggle.toggleEl.setAttribute("aria-label", scriptName);
 			toggle.setValue(settings.allowHtmlScripts).onChange((value) => this.plugin.setAllowHtmlScripts(value));
+		});
+
+		const toolbarName = t("settings.autoHideToolbar.name");
+		new Setting(rendering).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
+			toggle.toggleEl.setAttribute("aria-label", toolbarName);
+			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
+				settings.autoHideToolbar = value;
+				return this.save();
+			});
 		});
 
 		const lazyName = t("settings.lazyMount.name");
