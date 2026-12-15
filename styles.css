@@ -481,8 +481,16 @@
 	inset: 0 auto auto 0;
 }
 
+.html-frame-settings .setting-group {
+	margin-bottom: 0.75rem;
+}
+
+.html-frame-settings .setting-group + .setting-group {
+	margin-top: 1rem;
+}
+
 .html-frame-settings-section {
-	margin-top: 1.25rem;
+	margin-top: 1rem;
 }
 
 .html-frame-settings-details > summary.setting-item {
@@ -492,41 +500,81 @@
 	cursor: pointer;
 }
 
+.html-frame-settings .setting-group > .setting-items {
+	/* 防止预览卡片的上外边距和分组容器折叠，导致贴着灰底卡片上沿。 */
+	display: flow-root;
+}
+
 .html-frame-settings-example {
-    margin: 0.75rem var(--setting-items-padding-x, 16px);
-    box-sizing: border-box;
+	margin: var(--setting-items-padding-x, 16px);
+	box-sizing: border-box;
 }
 
 /* 二级子面板：把卡片外观的自定义控件收拢到模式行之下。 */
 .html-frame-settings-subgroup {
-    margin: 0.25rem var(--setting-items-padding-x, 16px) 0.75rem;
-    padding-inline-start: 0.75rem;
-    border-inline-start: 2px solid var(--background-modifier-border);
+    margin: 0.5rem var(--setting-items-padding-x, 16px) 0.75rem;
+    border: 1px solid var(--background-modifier-border);
+    border-inline-start: 3px solid var(--interactive-accent);
+    border-radius: var(--radius-m, 8px);
+    background: var(--background-primary-alt);
+    overflow: hidden;
 }
 
 .html-frame-settings-subgroup-heading {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.5rem;
+    gap: 0.2rem 0.5rem;
     align-items: baseline;
-    padding: 0.5rem 8px;
-    font-size: var(--font-ui-smaller);
+    padding: 0.55rem 12px;
+    border-bottom: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary);
+    font-size: var(--font-ui-small);
     font-weight: var(--font-semibold, 600);
-    color: var(--text-muted);
+    color: var(--text-normal);
 }
 
 .html-frame-settings-subgroup-desc {
+    font-size: var(--font-ui-smaller);
     font-weight: var(--font-normal, 400);
+    color: var(--text-muted);
 }
 
 .html-frame-settings-subgroup > .setting-item,
 .html-frame-settings-subgroup > .html-frame-settings-details > summary.setting-item,
 .html-frame-settings-subgroup details .setting-item {
-    padding-inline: 8px 0;
+    padding-inline: 12px;
 }
 
 .html-frame-settings-subgroup > :is(.setting-item, details) + :is(.setting-item, details) {
     border-top: 1px solid var(--background-modifier-border);
+}
+
+.html-frame-settings-length {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.html-frame-settings-length input[type="number"] {
+    width: 6.5em;
+    min-width: 0;
+    max-width: 100%;
+    text-align: end;
+}
+
+.html-frame-settings-length .html-frame-settings-unit {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+    white-space: nowrap;
+}
+
+.html-frame-settings-length select.html-frame-settings-unit {
+    width: auto;
+    max-width: 13em;
+    min-width: 0;
 }
 
 .html-frame-settings-example-content {
@@ -560,12 +608,11 @@
 
     .html-frame-settings-subgroup {
             margin-inline: min(8px, 2cqi);
-            padding-inline-start: 0.5rem;
     }
 
     .html-frame-settings-subgroup > .setting-item,
     .html-frame-settings-subgroup > .html-frame-settings-details > summary.setting-item,
     .html-frame-settings-subgroup details .setting-item {
-            padding-inline: min(8px, 2cqi) 0;
+            padding-inline: min(10px, 3cqi);
     }
 }

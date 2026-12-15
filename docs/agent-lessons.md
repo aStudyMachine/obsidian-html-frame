@@ -183,6 +183,22 @@
 
 **对策**：将折叠标题标为 `.setting-item`，保留原生 `summary` 的 `list-item` 布局和箭头。用真实 Obsidian 的 Tab 和 Enter 验证焦点移动与展开。折叠内容可能仍返回布局矩形，检查隐藏控件时应用焦点或折叠状态验证。[实现](../src/settings.ts) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
 
+### 1.14 SettingGroup 标题必须传字符串，且真实 DOM 与单测替身不同
+
+**现象**：设置页分组标题显示 `[object DocumentFragment]`；改成 DOM 注入后标题又重复出现两遍。
+
+**根因**：Obsidian 1.15 的 `SettingGroup.setHeading()` 直接把入参写入 `textContent`，传入 `DocumentFragment` 会被字符串化。真实结构是 `.setting-group > .setting-item.setting-item-heading > .setting-item-name`、`.setting-group-search`、`.setting-items`；`listEl.previousElementSibling` 是搜索容器而不是标题，往它写入就会多出一份标题。
+
+**对策**：`setHeading()` 只传字符串；需要定制标题外观时定位 `.setting-item-heading > .setting-item-name` 再改内容。单测替身按真实结构建模，e2e 断言每个 `.setting-item-heading` 只包含一个 `.setting-item-name`，且分组文本和预期标题完全一致。[实现](../src/settings.ts) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
+
+### 1.15 `.setting-items` 内首个子项的外边距会和灰底卡片折叠
+
+**现象**：卡片外观预览直接贴着灰底分组卡片上沿，其他设置行都有内边距留白。
+
+**根因**：`.setting-items` 是普通块级容器且没有上内边距，预览卡片的上外边距与父容器发生 margin collapse，被折叠到卡片外面。
+
+**对策**：给 `.html-frame-settings .setting-group > .setting-items` 设置 `display: flow-root` 建立 BFC，并用 `--setting-items-padding-x` 统一预览卡片四周留白。[样式](../styles.css) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原

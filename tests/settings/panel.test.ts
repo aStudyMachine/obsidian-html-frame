@@ -67,7 +67,7 @@ it("重复 display 不叠加控件", () => {
 
 it("设置按用途分组，进阶只放低频设置", () => {
 	const { containerEl } = makeTab();
-	const headings = Array.from(containerEl.querySelectorAll("h2, .html-frame-settings-section > summary"));
+	const headings = Array.from(containerEl.querySelectorAll(".setting-item-heading, .html-frame-settings-section > summary"));
 	expect(headings.map((heading) => heading.textContent)).toEqual([
 		t("settings.general"), t("settings.cardSize"), t("settings.appearance"), t("settings.rendering"), t("settings.advanced"),
 	]);
@@ -125,6 +125,67 @@ describe("设置页：预设与已有自定义值", () => {
 		expect(subgroup.hidden).toBe(true);
 		change(appearance, "custom");
 		expect(subgroup.querySelectorAll(".setting-item")).toHaveLength(customRowCount);
+	});
+
+	it("长度设置使用数字输入和固定或可选的单位", () => {
+		const { containerEl, settings, saveSettings } = makeTab();
+		const minHeight = containerEl.querySelector<HTMLInputElement>(`input[aria-label="${t("settings.minHeight.name")}"]`)!;
+		expect(minHeight.type).toBe("number");
+		expect(minHeight.value).toBe("120");
+		expect(minHeight.closest(".html-frame-settings-length")?.querySelector(".html-frame-settings-unit")?.textContent)
+			.toBe("px");
+		change(minHeight, "200");
+		expect(settings.minHeight).toBe("200px");
+		change(minHeight, "0");
+		expect(minHeight.value).toBe("200");
+		expect(settings.minHeight).toBe("200px");
+		expect(saveSettings).toHaveBeenCalledTimes(1);
+
+		const widthPreset = select(containerEl, "settings.defaultWidth.name");
+		change(widthPreset, "custom");
+		const widthName = t("settings.custom.name", { name: t("settings.defaultWidth.name") });
+		const widthInput = containerEl.querySelector<HTMLInputElement>(`input[aria-label="${widthName}"]`)!;
+		const widthUnit = containerEl.querySelector<HTMLSelectElement>(
+			`select[aria-label="${t("cardSize.unit", { name: widthName })}"]`,
+		)!;
+		expect(widthInput.value).toBe("100");
+		expect(widthUnit.value).toBe("%");
+		change(widthInput, "75");
+		expect(settings.defaultWidth).toBe("75%");
+		change(widthUnit, "px");
+		expect(settings.defaultWidth).toBe("75px");
+
+		const heightPreset = select(containerEl, "settings.maxHeight.name");
+		change(heightPreset, "custom");
+		const heightName = t("settings.custom.name", { name: t("settings.maxHeight.name") });
+		const heightInput = containerEl.querySelector<HTMLInputElement>(`input[aria-label="${heightName}"]`)!;
+		const heightUnit = containerEl.querySelector<HTMLSelectElement>(
+			`select[aria-label="${t("cardSize.unit", { name: heightName })}"]`,
+		)!;
+		expect(heightInput.value).toBe("70");
+		expect(heightUnit.value).toBe("vh");
+		change(heightInput, "640");
+		change(heightUnit, "px");
+		expect(settings.maxHeight).toBe("640px");
+	});
+
+	it("旧配置里不在选项内的单位保留并可切换到 px", () => {
+		const appearance = { ...DEFAULT_SETTINGS.appearance, radius: "1em" };
+		const { containerEl, settings, saveSettings } = makeTab({ appearance });
+		const radiusName = t("settings.custom.name", { name: t("settings.appearance.radius.name") });
+		const radiusInput = containerEl.querySelector<HTMLInputElement>(`input[aria-label="${radiusName}"]`)!;
+		const radiusUnit = containerEl.querySelector<HTMLSelectElement>(
+			`select[aria-label="${t("cardSize.unit", { name: radiusName })}"]`,
+		)!;
+		expect(radiusInput.value).toBe("1");
+		expect(radiusUnit.value).toBe("em");
+		expect(settings.appearance.radius).toBe("1em");
+		expect(saveSettings).not.toHaveBeenCalled();
+
+		change(radiusInput, "0");
+		expect(settings.appearance.radius).toBe("0em");
+		change(radiusUnit, "px");
+		expect(settings.appearance.radius).toBe("0px");
 	});
 
 	it("自定义外观即时预览，切换预设后可以恢复", () => {

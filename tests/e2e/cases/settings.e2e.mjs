@@ -85,10 +85,10 @@ export async function run({ page }) {
 		};
 	})()`);
 	const panel = ".html-frame-settings";
-	const groups = await page.ev(`Array.from(document.querySelector('${panel}').children, (group) => ({
-		name: group.firstElementChild.textContent.trim(),
-		controls: Array.from(group.querySelectorAll('[aria-label]'), (control) => control.ariaLabel),
-	}))`);
+        const groups = await page.ev(`Array.from(document.querySelector('${panel}').children, (group) => ({
+                name: group.querySelector('.setting-item-heading .setting-item-name')?.textContent.trim() ?? group.firstElementChild.textContent.trim(),
+                controls: Array.from(group.querySelectorAll('[aria-label]'), (control) => control.ariaLabel),
+        }))`);
 	const chinese = groups[0]?.name === "通用";
         assert.deepEqual(groups.map((group) => group.name), chinese
                 ? ["通用", "卡片尺寸", "卡片外观", "渲染与交互", "进阶"]
@@ -99,6 +99,19 @@ export async function run({ page }) {
         assert.ok(groups[3].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
         assert.ok(groups[3].controls.includes(chinese ? "自动隐藏卡片工具条" : "Auto-hide card toolbar"));
         assert.ok(groups[4].controls.includes(chinese ? "调试日志" : "Debug logging"));
+        const headingNameCounts = await page.ev(`Array.from(document.querySelectorAll('${panel} .setting-item-heading'), (heading) => heading.querySelectorAll('.setting-item-name').length)`);
+        assert.ok(headingNameCounts.length > 0 && headingNameCounts.every((count) => count === 1));
+        const minHeightNumber = await page.ev(`document.querySelector('${panel} input[aria-label=${JSON.stringify(chinese ? "卡片最小高度" : "Min card height")}]').type`);
+        assert.equal(minHeightNumber, "number");
+        const previewSpacing = await page.ev(`(() => {
+                const panel = document.querySelector('${panel}');
+                const example = panel.querySelector('.html-frame-settings-example');
+                const items = example.closest('.setting-items');
+                const rect = example.getBoundingClientRect();
+                const box = items.getBoundingClientRect();
+                return { top: rect.top - box.top, left: rect.left - box.left, right: box.right - rect.right };
+        })()`);
+        assert.ok(previewSpacing.top >= 8 && previewSpacing.left >= 8 && previewSpacing.right >= 8, JSON.stringify(previewSpacing));
         assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), true);
 	const advanced = `document.querySelector('${panel} details.html-frame-settings-section')`;
 	assert.equal(await page.ev(`${advanced}.open`), false);

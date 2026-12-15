@@ -128,8 +128,35 @@ const PADDING_PRESETS: readonly Preset[] = [
 	["8px", "settings.appearance.padding.small"],
 	["16px", "settings.appearance.padding.large"],
 ];
+const WIDTH_UNITS: readonly Preset[] = [
+	["%", "cardSize.widthPercent"],
+	["px", "cardSize.pixels"],
+];
+const HEIGHT_UNITS: readonly Preset[] = [
+	["vh", "cardSize.heightPercent"],
+	["px", "cardSize.pixels"],
+];
+const PIXEL_UNITS: readonly Preset[] = [["px", "cardSize.pixels"]];
 const MB = 1_000_000;
 const DEFAULT_LIMIT_MB = 10;
+
+interface CustomControl {
+	row: Setting;
+	input: HTMLInputElement;
+	setValue: (value: string) => void;
+}
+
+interface PresetOptions {
+	units: readonly Preset[];
+	allowZero?: boolean;
+}
+
+/** 把 CSS 长度拆成数值与单位，无法解析时返回 null 由调用方保留原文本。 */
+function parseLength(raw: string): { number: string; unit: string } | null {
+	const match = raw.trim().match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))(.*)$/);
+	if (!match) return null;
+	return { number: match[1], unit: match[2].trim().toLowerCase() };
+}
 
 export class HtmlFrameSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: HtmlFramePlugin) {
@@ -141,7 +168,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		const panel = this.containerEl.createDiv({ cls: "html-frame-settings" });
 
 		const settings = this.plugin.settings;
-		const general = new SettingGroup(panel).setHeading(t("settings.general")).listEl;
+		const general = this.addGroup(panel, "settings.general");
 		const languageName = t("settings.language.name");
 		new Setting(general).setName(languageName).addDropdown((dropdown) => {
 			dropdown.selectEl.setAttribute("aria-label", languageName);
@@ -154,21 +181,21 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			});
 		});
 
-		const cardSize = new SettingGroup(panel).setHeading(t("settings.cardSize")).listEl;
+		const cardSize = this.addGroup(panel, "settings.cardSize");
 		this.addPreset(cardSize, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
 			settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
 			return this.save();
-		});
+		}, { units: WIDTH_UNITS });
 		this.addPreset(cardSize, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
 			settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
 			return this.save();
-		});
-		this.addText(cardSize, t("settings.minHeight.name"), settings.minHeight, (value) => {
+		}, { units: HEIGHT_UNITS });
+		this.addLength(cardSize, t("settings.minHeight.name"), settings.minHeight, PIXEL_UNITS, (value) => {
 			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
 			return this.save();
-		}, t("settings.minHeight.desc"));
+		}, { desc: t("settings.minHeight.desc") });
 
-		const appearance = new SettingGroup(panel).setHeading(t("settings.appearance")).listEl;
+		const appearance = this.addGroup(panel, "settings.appearance");
 		this.addAppearance(appearance);
 
 		this.addRendering(panel);
@@ -180,18 +207,27 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 	}
 
+	private addGroup(panel: HTMLElement, key: string): HTMLElement {
+		return new SettingGroup(panel).setHeading(t(key)).listEl;
+	}
+
 	private addPreset(
 		container: HTMLElement,
 		key: string,
 		presets: readonly Preset[],
 		current: string,
 		save: (value: string) => Promise<void>,
+		options?: PresetOptions,
 	): void {
 		const name = t(`${key}.name`);
 		const row = new Setting(container).setName(name);
 		if (hasKey(`${key}.desc`)) row.setDesc(t(`${key}.desc`));
 
-		const { row: custom, input } = this.addText(container, t("settings.custom.name", { name }), current, save);
+		const customName = t("settings.custom.name", { name });
+		const customControl = options
+			? this.addLength(container, customName, current, options.units, save, { allowZero: options.allowZero })
+			: this.addText(container, customName, current, save);
+		const { row: custom, input } = customControl;
 		const selected = presets.some(([value]) => value === current) ? current : "custom";
 		custom.settingEl.hidden = selected !== "custom";
 
@@ -204,7 +240,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 					input.focus();
 					return;
 				}
-				input.value = value;
+				customControl.setValue(value);
 				return save(value);
 			});
 		});
@@ -270,11 +306,11 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		this.addPreset(container, radiusKey, RADIUS_PRESETS, appearance.radius, (value) => {
 			appearance.radius = value;
 			return save();
-		});
+		}, { units: PIXEL_UNITS, allowZero: true });
 		this.addPreset(container, paddingKey, PADDING_PRESETS, appearance.padding, (value) => {
 			appearance.padding = value;
 			return save();
-		});
+		}, { units: PIXEL_UNITS, allowZero: true });
 
 		const backgroundName = t("settings.appearance.background");
 		const backgroundRow = new Setting(container).setName(backgroundName);
@@ -333,7 +369,7 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 	}
 
 	private addRendering(panel: HTMLElement): void {
-		const rendering = new SettingGroup(panel).setHeading(t("settings.rendering")).listEl;
+		const rendering = this.addGroup(panel, "settings.rendering");
 		const settings = this.plugin.settings;
 		const scriptName = t("settings.allowHtmlScripts.name");
 		new Setting(rendering).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
@@ -416,13 +452,104 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		current: string,
 		save: (value: string) => Promise<void>,
 		desc = "",
-	): { row: Setting; input: HTMLInputElement } {
+	): CustomControl {
 		let input!: HTMLInputElement;
 		const row = new Setting(container).setName(name).setDesc(desc).addText((text) => {
 			input = text.setValue(current).inputEl;
 			input.setAttribute("aria-label", name);
 			input.addEventListener("change", () => void save(input.value.trim()));
 		});
-		return { row, input };
+		return { row, input, setValue: (value) => { input.value = value; } };
+	}
+
+	private addLength(
+		container: HTMLElement,
+		name: string,
+		current: string,
+		units: readonly Preset[],
+		save: (value: string) => Promise<void>,
+		options: { desc?: string; allowZero?: boolean } = {},
+	): CustomControl {
+		const parsed = parseLength(current);
+		if (current.trim() !== "" && !parsed) {
+			return this.addText(container, name, current, save, options.desc ?? "");
+		}
+
+		const defaultUnit = units[0][0];
+		const initialNumber = parsed?.number ?? "";
+		const initialUnit = parsed?.unit || defaultUnit;
+		const row = new Setting(container).setName(name).setDesc(options.desc ?? "");
+		const wrap = row.controlEl.createDiv({ cls: "html-frame-settings-length" });
+		const input = wrap.createEl("input", {
+			attr: {
+				type: "number",
+				inputmode: "decimal",
+				step: "any",
+				min: "0",
+				"aria-label": name,
+			},
+		});
+		input.value = initialNumber;
+
+		const knownUnits = units.map(([value]) => value);
+		const showUnitSelect = units.length > 1 || !knownUnits.includes(initialUnit);
+		let unitSelect: HTMLSelectElement | null = null;
+		if (showUnitSelect) {
+			unitSelect = wrap.createEl("select", {
+				cls: "dropdown html-frame-settings-unit",
+				attr: { "aria-label": t("cardSize.unit", { name }) },
+			});
+			for (const [value, label] of units) {
+				const option = unitSelect.createEl("option", { text: t(label) });
+				option.value = value;
+			}
+			if (!knownUnits.includes(initialUnit)) {
+				const option = unitSelect.createEl("option", { text: t("cardSize.existingUnit", { unit: initialUnit }) });
+				option.value = initialUnit;
+			}
+			unitSelect.value = initialUnit;
+		} else {
+			wrap.createSpan({ cls: "html-frame-settings-unit", text: initialUnit });
+		}
+
+		let lastNumber = initialNumber;
+		let lastUnit = initialUnit;
+		const commit = () => {
+			const number = Number(input.value);
+			const valid = input.value.trim() !== "" && Number.isFinite(number)
+				&& (options.allowZero ? number >= 0 : number > 0);
+			if (!valid) {
+				input.value = lastNumber;
+				if (unitSelect) unitSelect.value = lastUnit;
+				return Promise.resolve();
+			}
+			lastNumber = String(number);
+			lastUnit = unitSelect?.value ?? initialUnit;
+			return save(`${number}${lastUnit}`);
+		};
+		input.addEventListener("change", () => void commit());
+		unitSelect?.addEventListener("change", () => void commit());
+
+		const setValue = (value: string) => {
+			const raw = value.trim();
+			if (raw === "") {
+				input.value = "";
+				return;
+			}
+			const next = parseLength(raw);
+			if (!next) return;
+			input.value = next.number;
+			lastNumber = next.number;
+			if (unitSelect) {
+				const unit = next.unit || defaultUnit;
+				if (!Array.from(unitSelect.options).some((option) => option.value === unit)) {
+					const option = unitSelect.createEl("option", { text: t("cardSize.existingUnit", { unit }) });
+					option.value = unit;
+				}
+				unitSelect.value = unit;
+				lastUnit = unit;
+			}
+		};
+		return { row, input, setValue };
 	}
 }

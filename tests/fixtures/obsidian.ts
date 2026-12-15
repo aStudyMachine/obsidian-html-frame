@@ -147,19 +147,24 @@ export const Platform = {
 export class PluginSettingTab {}
 
 export class SettingGroup {
-	listEl: HTMLElement;
-	private heading: HTMLElement;
+        listEl: HTMLElement;
+        private groupEl: HTMLElement;
+        private nameEl: HTMLElement;
 
-	constructor(containerEl: HTMLElement) {
-		const group = containerEl.createDiv();
-		this.heading = group.createEl("h2");
-		this.listEl = group.createDiv();
-	}
+        constructor(containerEl: HTMLElement) {
+                this.groupEl = containerEl.createDiv({ cls: "setting-group" });
+                const heading = this.groupEl.createDiv({ cls: "setting-item setting-item-heading" });
+                this.nameEl = heading.createDiv({ cls: "setting-item-name" });
+                heading.createDiv({ cls: "setting-item-control" });
+                this.groupEl.createDiv({ cls: "setting-group-search", attr: { tabindex: "-1" } });
+                this.listEl = this.groupEl.createDiv({ cls: "setting-items" });
+        }
 
-	setHeading(text: string): this {
-		this.heading.textContent = text;
-		return this;
-	}
+        setHeading(text: string | DocumentFragment): this {
+                // 真实 Obsidian 会把非字符串直接写入 textContent，DocumentFragment 会变成 [object DocumentFragment]。
+                this.nameEl.textContent = String(text);
+                return this;
+        }
 }
 
 /** 设置项替身只创建测试需要的原生控件及事件。 */
