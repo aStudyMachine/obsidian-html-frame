@@ -110,7 +110,7 @@ HTML Frame 没有遥测或自有服务器。渲染时，如果嵌入文件引用
 
 ## 明暗主题
 
-插件只设置 `color-scheme` 跟随 Obsidian，让 `<input>`、滚动条这些原生控件不出戏。**不会**覆盖文件自己写的颜色 —— 文件的配色是作者的意图。
+插件不覆盖文件自己写的颜色 —— 文件的配色是作者的意图。宿主配色通过 `prefers-color-scheme` 提供给页面，原生控件与滚动条默认跟随宿主环境。
 
 想让内容跟着明暗切换，在 html 里自己写：
 
@@ -125,7 +125,7 @@ HTML Frame 没有遥测或自有服务器。渲染时，如果嵌入文件引用
 
 - 只接管 `![[xxx.html]]` 这种**文件嵌入**。行内反引号包裹的 HTML、远程 URL 都不处理。
 - 外链样式表靠 `fetch` 读回来内联，`@import` 递归处理（深度上限 8，循环引用按 URL 去重）。`url()` 按**样式表自身的 URL** 重写，所以 `../img/a.png` 能正确解析。
-- 文件编码按 BOM → UTF-8 严格解码 → `<meta charset>` → GBK 的顺序判断。GBK 页面不会乱码，但也不保证所有古董编码都认得。
+- 文件编码按 BOM → HTML 里声明的 `<meta charset>` → UTF-8 严格解码 → GBK 的顺序判断。GBK 页面不会乱码，但也不保证所有古董编码都认得。
 - 内容里的普通链接由系统浏览器打开；页内锚点（`#...` 或指向当前 HTML 文件的 `file.html#...`）在卡片内滚动，脚本动态插入的锚点需自行调用 `scrollIntoView()` 或使用 `about:srcdoc#...`。
 - 相对地址以 HTML 文件所在位置为基准（文档保留唯一 `<base>`）。根相对 `/...` 与协议相对 `//...` 不会按库根或 HTTPS 解析，而是沿用 `app://` 协议语义；建议使用相对路径或完整的 `https://` 地址。`<meta http-equiv="refresh">` 会被移除，避免卡片自行导航离开。
 
@@ -185,6 +185,6 @@ obsidian vault="<库名>" plugin id=html-frame
 
 第一条应返回 `Reloaded: html-frame`，第二条用于确认 `enabled` 为 `true`。CLI 不可用或存在同名库时，打开目标库，在第三方插件设置中关闭再启用 HTML Frame。Windows 上的 `--restart` 会强制结束所有 Obsidian 窗口。
 
-维护时可查阅[设计记录](docs/adr/)、[术语表](GLOSSARY.md)和[排障经验](docs/agent-lessons.md)。
+维护时可查阅[设计记录](docs/adr/)、[术语表](GLOSSARY.md)、[排障经验](docs/agent-lessons.md)和[发版与上架流程](docs/obsidian-community-release.md)。
 
 [更新记录](CHANGELOG.md) · [问题反馈](https://github.com/aStudyMachine/obsidian-html-frame/issues) · [MIT 许可证](LICENSE)

@@ -14,21 +14,21 @@
 `readHtmlFile` 按以下顺序确定编码：
 
 1. **BOM 优先**：`EF BB BF` → utf-8；`FF FE` → utf-16le；`FE FF` → utf-16be。
-2. **无 BOM 时先试 UTF-8 严格模式**：`new TextDecoder("utf-8", { fatal: true })`。不抛错就说明确实是 UTF-8 —— 这是绝大多数情况，也是最快路径。
-3. **抛错则嗅探声明**：在前 1024 字节里找 `<meta charset="xxx">` 或 `<meta http-equiv="Content-Type" content="text/html; charset=xxx">`，取出声明值。
-4. **声明值可用就用它**：`new TextDecoder(declared)`，同样 try/catch。
-5. **都没有则退回 `gbk`**：中文场景下最可能。`TextDecoder("gbk")` 在 Chromium 内置支持。
+2. **嗅探声明**：在前 1024 字节里找 `<meta charset="xxx">` 或 `<meta http-equiv="Content-Type" content="text/html; charset=xxx">`，取出声明值。`gb2312` 归一到 `gbk`。
+3. **声明值可解码就用它**：`new TextDecoder(declared)` 严格解码，失败则继续下一步；无法识别的编码名会被忽略。
+4. **无 BOM、无可用声明时先试 UTF-8 严格模式**：`new TextDecoder("utf-8", { fatal: true })`。这是无声明情况下最快也最可靠的路径。
+5. **仍失败则退回 `gbk`**：中文场景下最可能。`TextDecoder("gbk")` 在 Chromium 内置支持。
 6. **最后兜底**：退回非 fatal 的 UTF-8 解码（会产生替换字符，但不会抛错）。
 
 全程 try/catch，任何一步失败都往下一步走，不向上抛。
 
-## 为什么不是「声明优先」
+## 为什么声明优先于 UTF-8 严格解码
 
-很多 GBK 文件根本没有 `<meta charset>`（或声明与实际不符，比如声明 utf-8 实际是 GBK）。先试 UTF-8 严格解码能识别出「这不是合法 UTF-8」，比盲信声明更可靠。BOM 是唯一比严格解码更强的证据，所以排在最前。
+声明是作者在文件里写下的明确意图，应优先于插件的猜测。纯 ASCII 字节在声明为 `gbk` 时也能通过 UTF-8 严格解码，若先试 UTF-8 会把作者声明的 GBK 浏览器行为改掉；单测 `tests/io/encoding.test.ts` 用「UTF-8 可解码的 ASCII + `<meta charset="gbk">`」钉住这一优先级。BOM 是比声明更强的字节级证据，所以排在最前。声明与实际严重不符时仍可能乱码，这属于文件自身问题。
 
 ## 后果
 
-- `readHtmlFile` 返回 `{ text, encoding }`，`encoding` 用于调试日志（用户排查乱码时能看到实际判定结果）。
+- `readHtmlFile` 返回 `{ text, encoding, size }`，`encoding` 用于调试日志（用户排查乱码时能看到实际判定结果）。
 - 编码嗅探是纯函数 `detectEncoding(bytes) → string`，无 IO，可单测。测试样本：纯 UTF-8 无 BOM、带 BOM 的 UTF-8、GBK 中文、声明 charset 与实际不符。
 - 不做编码转换后的二次校验（比如检查替换字符比例）。过度工程，且会带来误判。
-- 已知限制：若文件声明 `gb2312` 而实际是 `gbk`，`TextDecoder("gb2312")` 在 Chromium 里会当作 gbk 处理，结果正确；若声明某种 Chromium 不认识的编码，第 4 步会抛错，走到第 5 步退回 gbk。
+- 已知限制：声明某种 Chromium 不认识的编码时，第 3 步失败，继续走 UTF-8 严格解码与 GBK 兜底。

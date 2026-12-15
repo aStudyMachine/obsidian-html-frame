@@ -85,6 +85,6 @@ For manual installation, copy the maintenance skill and the English or Chinese i
 
 Use Node.js 24. Run `npm ci` followed by `npm run check` to build and run the unit tests. To try the generated sample vault, run `npm run gen-vault` and open `test-vault/sandbox` in Obsidian. For local deployment and reload commands, see the [Chinese guide](README.zh-CN.md#本地部署与重载).
 
-Maintainers can follow the [release runbook](docs/obsidian-community-release.md) to prepare, publish, and verify a release.
+Maintainers can follow the [release runbook](docs/obsidian-community-release.md), [design decisions](docs/adr/), [troubleshooting lessons](docs/agent-lessons.md), and the [glossary](GLOSSARY.md).
 
 [Changelog](CHANGELOG.md) · [Issue tracker](https://github.com/aStudyMachine/obsidian-html-frame/issues) · [MIT License](LICENSE)

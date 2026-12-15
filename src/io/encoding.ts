@@ -2,7 +2,7 @@
  * 编码嗅探。
  *
  * 中文 Vault 里 GBK 文件很常见，用 UTF-8 硬解会静默乱码。
- * 顺序：BOM → UTF-8 严格解码 → HTML 里声明的 charset → gbk → UTF-8 宽松。
+ * 顺序：BOM → HTML 里声明的 charset → UTF-8 严格解码 → gbk → UTF-8 宽松。
  */
 
 export interface DecodedHtml {

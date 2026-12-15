@@ -1,4 +1,4 @@
-# ADR-0005：只控制 color-scheme，不覆盖文件自带的配色
+# ADR-0005：跟随宿主 color-scheme，不覆盖文件自带的配色
 
 - 状态：已采纳
 - 日期：2026-11-30
@@ -16,12 +16,11 @@ Obsidian 有自己的主题体系（`--background-primary`、`--text-normal`、`
 
 ## 决策
 
-只做最小干预：设置 `color-scheme`，其余一律不碰。
+只做最小干预：不覆盖文件自带的配色，其余一律不碰。
 
-- iframe 的 `colorScheme` 跟随 `app.isDarkMode()`，在 `css-change` 事件里同步更新。
-- 额外注入一组命名空间变量（`--html-frame-*`）供用户自己选用，但**不定义**任何与 Obsidian 同名的变量，避免覆盖文件原有定义。
-- 不注入 Obsidian 的 CSS 片段，也不注入 `styles.css` 的全局规则到 iframe 里。
+- 不注入 Obsidian 的 CSS 片段，也不注入 `styles.css` 的全局规则到 iframe 里，**不定义**任何与 Obsidian 同名的变量。
 - 卡片外框（边距、圆角、阴影）用 Obsidian 变量，因为那是插件的 UI；内容区内部用文件自己的样式。
+- 当前实现不显式写 `iframe.colorScheme`，也不额外注入 `--html-frame-*` 命名空间变量；原生控件与滚动条跟随宿主环境继承的 `color-scheme`，宿主配色通过 `prefers-color-scheme` 提供给页面。此前设计中提到的 `iframe.colorScheme` 同步与命名空间变量注入未落地。
 
 ## 后果
 

@@ -48,6 +48,4 @@ npm run release:verify-install -- <版本>
 - 应用内搜不到时，查公开页面和官方目录镜像是否已有 `html-frame` 条目。等待目录同步期间，可运行 `npm run release:verify-install -- <版本> --host-install`，使用桌面宿主的内部安装器验证正式版本下载和运行，并记录 Browse 待验。[官方目录镜像](https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugins.json)
 - 安装后的 `main.js` 可能附有宿主写入的 `/* nosourcemap */`。产物哈希和构建证明以从 Release 下载的原始文件为准。
 
-## 验收记录示例
-
-`0.1.2` 的发布提交是 `80ca1600e71a6d939197f9b06a3e76e12c8c3d24`，校验清单 SHA-256 是 `326332a142bc64d00e45a0da61dcf9f27402afe08a7c2366638c7f1477ccfe6a`。预审零 `Error`。正式审核 `Completed`、零 `Error`，有 6 组警告和 3 项建议，门户复现了 `main.js` 的原始字节。三个附件已核对哈希和构建证明。公开目录自动更新到 `0.1.2`。在 Windows Obsidian 1.15.0 的隔离库中，Browse 与宿主安装器均通过下载、启用和渲染验收。[Dry run](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/47521385003) · [发布运行](https://github.com/aStudyMachine/obsidian-html-frame/actions/runs/47521468846) · [GitHub Release](https://github.com/aStudyMachine/obsidian-html-frame/releases/tag/0.1.2)
+每次发版的提交 SHA、运行链接、校验摘要与审核结果以 GitHub Release、工作流运行记录和门户报告为准，不写回本仓库文档。

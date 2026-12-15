@@ -1,10 +1,6 @@
 # Issue tracker
 
-**Local markdown** — issues live as files under `.scratch/<feature>/` in this repo.
-
-## Why
-
-The GitHub remote hosts the repository. The documented issue workflow uses local Markdown for `to-spec` / `to-tickets` / `triage`.
+**Local markdown** — specs and tickets live as files under `.scratch/<feature>/` in this repo. GitHub hosts the repository and public issues; the documented spec/ticket workflow uses local Markdown.
 
 ## Convention
 
@@ -12,11 +8,8 @@ The GitHub remote hosts the repository. The documented issue workflow uses local
 - The spec file: `.scratch/<feature-slug>/spec.md`
 - Tickets (if the `to-tickets` skill is used later): `.scratch/<feature-slug>/NNN-<slug>.md`
 - Each ticket file opens with a status line: `Status: pending | in-progress | done`
-- Local Markdown issues need no labels. If the project adopts GitHub Issues, update the workflow and this document together.
+- Active specs describe current or upcoming behavior. Historical specs keep only a short header and link to the docs that supersede them: current behavior in `README*.md`, stable decisions in `docs/adr/`, reusable lessons in `docs/agent-lessons.md`. Full historical text stays retrievable from Git history.
 
 ## Triage labels
 
-Not applicable — the `triage` skill is not installed and local markdown needs no label vocabulary.
-
-If a GitHub tracker is adopted later, the canonical five labels are:
-`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
+Local Markdown needs no label vocabulary. If a GitHub issue tracker is adopted later, the canonical labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.

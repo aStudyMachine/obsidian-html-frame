@@ -19,7 +19,7 @@
 
 - 文件内容读取用 `vault.readBinary` → `TextDecoder`，再解析 HTML 注入 `<base href>`（指向 `getResourcePath(file)`），让相对引用的图片、字体、`@import` 能解析。
 - 默认沙箱保留 `allow-same-origin` 供父文档测高，禁止执行脚本。脚本授权后的沙箱见 [ADR-0018](0018-html-script-permission.md)。
-- 设置 `color-scheme` 跟随 Obsidian 的明暗，保证表单控件与滚动条不刺眼（见 ADR-0005）。
+- 不注入 Obsidian 的配色或 CSS 变量，文件的配色由文件自己决定；宿主配色通过 `prefers-color-scheme` 提供给页面（见 ADR-0005）。
 
 ## 为什么 sandbox 必须留 `allow-same-origin`
 
