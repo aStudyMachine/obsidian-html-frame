@@ -1,6 +1,7 @@
 /**
  * 实时预览：widget 根节点必须保留（ADR-0007），卡片挂在 host 里，
- * 原生子节点被守卫类按住，高度真实撑开（不被 estimatedHeight=100 记账压住后文）。
+ * 原生子节点被守卫类按住，widget 根上的原生外框（padding/背景/圆角）被中和，
+ * 高度真实撑开（不被 estimatedHeight=100 记账压住后文）。
  *
  * 同时验证原生尺寸 token `|640x480` 在两条路径都生效、以及降级卡片。
  */
@@ -15,7 +16,7 @@ const DEGRADED = visibleInActiveLeaf(".html-frame-degraded");
 
 export const slug = "live-preview";
 export const name = "实时预览接管与尺寸 token";
-export const items = "widget 根保留 / 守卫类 / 高度撑开 / 尺寸 token / 降级卡片 / 重载去重";
+export const items = "widget 根保留 / 守卫类 / 原生外框中和 / 高度撑开 / 尺寸 token / 降级卡片 / 重载去重";
 
 export async function run(context) {
 	const page = context.page;
@@ -51,6 +52,36 @@ export async function run(context) {
 	if (!structure.hostInDoc) throw new Error("host 已脱离文档（说明被 replaceWith 了）");
 	if (structure.hiddenVisible > 0) {
 		throw new Error(`原生子节点没被按住：还有 ${structure.hiddenVisible} 个可见`);
+	}
+
+	// 2b. widget 根上的原生外框必须被中和：`.file-embed` 自带 padding 8px、灰底和圆角，
+	// 只隐藏原生子节点盖不住它们，卡片上方会多出一条灰带、左右各内缩 8px。
+	const shell = await page.ev(`(() => {
+    const widget = (${HOST})[0]?.closest('.html-frame-guarded');
+    const card = widget?.querySelector('.html-frame-card');
+    if (!widget || !card) return null;
+    const style = getComputedStyle(widget);
+    const outer = widget.getBoundingClientRect();
+    const inner = card.getBoundingClientRect();
+    return {
+      paddingTop: parseFloat(style.paddingTop),
+      paddingLeft: parseFloat(style.paddingLeft),
+      background: style.backgroundColor,
+      radius: style.borderRadius,
+      insetLeft: Math.round(inner.left - outer.left),
+      gapTop: Math.round(inner.top - outer.top),
+    };
+  })()`);
+	if (!shell) throw new Error("拿不到 widget 根或卡片，无法验证原生外框是否被中和");
+	if (shell.paddingTop !== 0 || shell.paddingLeft !== 0) {
+		throw new Error(`widget 根仍有原生 padding：top ${shell.paddingTop}px / left ${shell.paddingLeft}px`);
+	}
+	if (shell.background !== "rgba(0, 0, 0, 0)") {
+		throw new Error(`widget 根仍有原生背景 ${shell.background}，卡片外会露灰带`);
+	}
+	if (shell.radius !== "0px") throw new Error(`widget 根仍有原生圆角 ${shell.radius}`);
+	if (shell.insetLeft !== 0) {
+		throw new Error(`卡片相对 widget 左右内缩 ${shell.insetLeft}px（应与文本列对齐）`);
 	}
 
 	// 3. 高度：卡片要真的把 widget 撑起来（embed.md 的 token 是 height: 700px），否则后文被压

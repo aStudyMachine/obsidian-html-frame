@@ -209,6 +209,14 @@
 
 **沙箱实证**：授权脚本 iframe 是不透明源，`app://` 的 `fetch` 和图片无论相对/绝对地址都被拦截（`TypeError: Failed to fetch` / `img onerror`），不要把运行时本地 fetch 当作 base 的验收条件；静态相对图片放在 `reading-view` 验证，授权锚点放在 `embed-urls` 验证。契约见 [ADR-0019](adr/0019-srcdoc-base-and-anchors.md)、[iframe 单测](../tests/render/iframe.test.ts) 与 [锚点 E2E](../tests/e2e/cases/embed-urls.e2e.mjs)。
 
+### 1.17 原生 `.file-embed` 的 padding 和灰底只藏子节点盖不住
+
+**现象**：实时预览里卡片上方多出一条 8px 灰带、左右各内缩 8px，和正文列对不齐；阅读视图没有这个问题。
+
+**根因**：`.internal-embed` 同时带着 `.file-embed` 类，`app.css` 给它 `padding: var(--size-4-2)`、`background-color: var(--background-primary-alt)`、`border-radius: var(--radius-m)`（`.file-embed.mod-generic` 再加 `padding` 与 `cursor: var(--cursor-link)`）。插件只把原生子节点 `display: none`，这些盒模型属性还留在 widget 根上，于是灰底从卡片四周露出来。
+
+**对策**：在 `.internal-embed.html-frame-guarded` 上同时中和 `padding: 0`、`background-color: transparent`、`border-radius: 0`，只改 `cursor` 不够。验证不能只看 `elementFromPoint`（它只说明命中了谁），要读 widget 根的计算样式并比较卡片与 widget 的 `getBoundingClientRect()` 左边界。[样式](../styles.css) · [实时预览 E2E](../tests/e2e/cases/live-preview.e2e.mjs)
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
