@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- Reorganize settings by purpose and add number inputs with unit selectors for custom sizes and appearance.
+- Group custom styles under Card appearance and show them when Custom is selected.
+- Fix in-page anchor scrolling, Live Preview embed padding and background, and excess space above the card toolbar.
+
+See the [bilingual release notes](docs/release-notes/0.1.3.md).
+
 ## 0.1.2
 
 - Move the card toolbar above the HTML, add an auto-hide option, and move Refresh and Edit source into More.
