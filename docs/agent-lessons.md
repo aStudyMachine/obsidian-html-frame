@@ -272,6 +272,20 @@ Obsidian 的 `createEl` 会把顶层 `type` 用于 `input` 和 `style` 元素。
 
 **对策**：远程资源一律走 `requestUrl`（绕开 CORS、符合社区审核的网络要求），库内资源（`app://` 与 `file://`）映射回库内路径后走 vault adapter，不枚举库文件、不静态导入 node/electron 模块；其它协议直接报错而不是静默走网络。决策见 [ADR-0020](adr/0020-resource-loading-via-host-api.md) 与 [ADR-0014](adr/0014-host-api-only.md)。
 
+### 2.12 迁移到宿主新 API 前，先查官方文档，别默认它没写
+
+**现象**：把设置页迁到 Obsidian 1.13+ 的声明式设置 API（`getSettingDefinitions`，见 §2.10）时，先假设「这是新 API，官方文档多半没写全」，直接去 `D:/Obsidian/resources/obsidian.asar` 反编译运行时源码，通读 `renderTab()`、`Dl()`、`cue()`、`dz()`、`F1` 基类等一整套压缩实现，整个迁移的前半程几乎都在读源码；而真正权威的官方迁移指南 [Migrate to declarative settings](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings) 一直都在（"As of Obsidian 1.13.0, plugin settings tabs can be defined declaratively by overriding `getSettingDefinitions()`"）。用户反馈「搞了一个多小时一行代码没写」。
+
+**根因**：调研顺序反了，而且把「不确定」当成了「不存在」。文档负责给出 API 骨架与正确用法，只有少数运行时细节文档不写——`getSettingDefinitions()` 非空时 `display()` 不会再被调用（`renderTab(){ this.settingItems.length>0 ? Dl(this) : this.display() }`）、`visible:false` 走 `style.display` 而不是 `hidden` 属性、`setHeading("")` 会摘掉标题、同名定义会报 duplicate setting key——这些才值得回源码确认。把源码当主线，等于用最贵的手段解决最不需要确定性的问题。
+
+**对策**：动手前按「类型签名 → 官方文档 → 运行时源码」三级查证，每级限时：
+1. 签名看 `node_modules/obsidian/obsidian.d.ts`（最权威、零成本）；
+2. 用法与迁移步骤查 `docs.obsidian.md`（含各版本的迁移指南专页）；
+3. 只有前两级都没说清某个语义时才反编译 asar，且**只查那一个点**，不要通读。
+
+判断标准：**反编译只在「写错会崩或会静默错」的问题上值得花时间**，能靠 d.ts + 文档推断的一律不查。另外，调研超过约十分钟就先同步一次进展与已确认结论，别闷头读源码——用户要的是可见的推进，不是一份完整的逆向笔记。
+
+
 ## 3. 测试环境
 
 ### 3.1 jsdom 的 `contentWindow` 不要覆盖
