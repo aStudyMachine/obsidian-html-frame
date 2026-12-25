@@ -1,4 +1,12 @@
-import { App, getLanguage, PluginSettingTab, Setting, SettingGroup, type ToggleComponent } from "obsidian";
+import {
+	App,
+	getLanguage,
+	PluginSettingTab,
+	Setting,
+	type SettingDefinition,
+	type SettingDefinitionItem,
+	type ToggleComponent,
+} from "obsidian";
 import type HtmlFramePlugin from "./main";
 import { applyCardAppearance } from "./render/appearance";
 import { hasKey, t, resolveLanguage, setLanguage, type Lang } from "./i18n";
@@ -140,17 +148,6 @@ const PIXEL_UNITS: readonly Preset[] = [["px", "cardSize.pixels"]];
 const MB = 1_000_000;
 const DEFAULT_LIMIT_MB = 10;
 
-interface CustomControl {
-	row: Setting;
-	input: HTMLInputElement;
-	setValue: (value: string) => void;
-}
-
-interface PresetOptions {
-	units: readonly Preset[];
-	allowZero?: boolean;
-}
-
 /** 把 CSS 长度拆成数值与单位，无法解析时返回 null 由调用方保留原文本。 */
 function parseLength(raw: string): { number: string; unit: string } | null {
 	const match = raw.trim().match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))(.*)$/);
@@ -158,48 +155,95 @@ function parseLength(raw: string): { number: string; unit: string } | null {
 	return { number: match[1], unit: match[2].trim().toLowerCase() };
 }
 
+interface LengthOptions {
+	desc?: string;
+	allowZero?: boolean;
+}
+
+interface LengthControl {
+	input: HTMLInputElement;
+	setValue: (value: string) => void;
+}
+
+/**
+ * 设置页。
+ *
+ * 用 Obsidian 1.13+ 的声明式设置 API（`getSettingDefinitions()`）渲染，
+ * 这样每一项都能被 Obsidian 的设置搜索找到。
+ */
 export class HtmlFrameSettingTab extends PluginSettingTab {
+	/** 外观预览元素。 */
+	private previewEl: HTMLElement | null = null;
+	/** 卡片尺寸的自定义输入框，键为设置键。 */
+	private customInputs = new Map<string, LengthControl>();
+	/** 文件大小上限输入框。 */
+	private limitInput: HTMLInputElement | null = null;
+	/** 用户选了“自定义”但还没填值的设置键。 */
+	private pendingCustom = new Set<string>();
+	/** 自定义尺寸行，键为设置键。 */
+	private customRows = new Map<string, HTMLElement>();
+	/** 外观自定义子面板。 */
+	private customSubgroup: HTMLElement | null = null;
+	/** 文件大小上限所在行。 */
+	private limitRow: HTMLElement | null = null;
+
 	constructor(app: App, private plugin: HtmlFramePlugin) {
 		super(app, plugin);
 	}
 
-	display(): void {
-		this.containerEl.empty();
-		const panel = this.containerEl.createDiv({ cls: "html-frame-settings" });
-
-		const settings = this.plugin.settings;
-		const general = this.addGroup(panel, "settings.general");
-		const languageName = t("settings.language.name");
-		new Setting(general).setName(languageName).addDropdown((dropdown) => {
-			dropdown.selectEl.setAttribute("aria-label", languageName);
-			dropdown.addOption("auto", t("settings.language.auto")).addOption("zh", "中文").addOption("en", "English");
-			dropdown.setValue(settings.language).onChange(async (value) => {
-				settings.language = value as HtmlFrameSettings["language"];
-				applyLanguage(settings);
-				this.update();
-				await this.save();
-			});
-		});
-
-		const cardSize = this.addGroup(panel, "settings.cardSize");
-		this.addPreset(cardSize, "settings.defaultWidth", WIDTH_PRESETS, settings.defaultWidth, (value) => {
-			settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
-			return this.save();
-		}, { units: WIDTH_UNITS });
-		this.addPreset(cardSize, "settings.maxHeight", HEIGHT_PRESETS, settings.maxHeight, (value) => {
-			settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
-			return this.save();
-		}, { units: HEIGHT_UNITS });
-		this.addLength(cardSize, t("settings.minHeight.name"), settings.minHeight, PIXEL_UNITS, (value) => {
-			settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
-			return this.save();
-		}, { desc: t("settings.minHeight.desc") });
-
-		const appearance = this.addGroup(panel, "settings.appearance");
-		this.addAppearance(appearance);
-
-		this.addRendering(panel);
-		this.addAdvanced(panel);
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		// 声明式渲染时分组直接挂在 containerEl 上，补一个类名给样式用。
+		this.containerEl?.addClass?.("html-frame-settings");
+		return [
+			{
+				type: "group",
+				heading: t("settings.general"),
+				items: [this.languageDefinition()],
+			},
+			{
+				type: "group",
+				heading: t("settings.cardSize"),
+				items: [
+					this.presetDefinition("settings.defaultWidth", WIDTH_PRESETS, (value) => {
+						this.plugin.settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
+						void this.save();
+					}),
+					this.customPresetDefinition("settings.defaultWidth", WIDTH_PRESETS, WIDTH_UNITS, (value) => {
+						this.plugin.settings.defaultWidth = value || DEFAULT_SETTINGS.defaultWidth;
+						void this.save();
+					}),
+					this.presetDefinition("settings.maxHeight", HEIGHT_PRESETS, (value) => {
+						this.plugin.settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
+						void this.save();
+					}),
+					this.customPresetDefinition("settings.maxHeight", HEIGHT_PRESETS, HEIGHT_UNITS, (value) => {
+						this.plugin.settings.maxHeight = value || DEFAULT_SETTINGS.maxHeight;
+						void this.save();
+					}),
+					this.minHeightDefinition(),
+				],
+			},
+			{
+				type: "group",
+				heading: t("settings.appearance"),
+				items: [this.previewDefinition(), this.appearanceModeDefinition(), this.customAppearanceDefinition()],
+			},
+			{
+				type: "group",
+				heading: t("settings.rendering"),
+				items: [this.allowHtmlScriptsDefinition(), this.autoHideToolbarDefinition(), this.lazyMountDefinition()],
+			},
+			{
+				type: "group",
+				heading: t("settings.advanced"),
+				items: [
+					this.fileSizeDefinition(),
+					this.fileSizeLimitDefinition(),
+					this.debugDefinition(),
+					this.agentSkillDefinition(),
+				],
+			},
+		];
 	}
 
 	private async save(refresh = true): Promise<void> {
@@ -207,107 +251,321 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 	}
 
-	private addGroup(panel: HTMLElement, key: string): HTMLElement {
-		return new SettingGroup(panel).setHeading(t(key)).listEl;
+	/** 通用：界面语言。 */
+	private languageDefinition(): SettingDefinition {
+		const name = t("settings.language.name");
+		return {
+			name,
+			render: (setting) => {
+				setting.addDropdown((dropdown) => {
+					dropdown.selectEl.setAttribute("aria-label", name);
+					dropdown.addOption("auto", t("settings.language.auto")).addOption("zh", "中文").addOption("en", "English");
+					dropdown.setValue(this.plugin.settings.language).onChange(async (value) => {
+						this.plugin.settings.language = value as HtmlFrameSettings["language"];
+						applyLanguage(this.plugin.settings);
+						await this.save();
+						this.update();
+					});
+				});
+			},
+		};
 	}
 
-	private addPreset(
-		container: HTMLElement,
+	/** 卡片尺寸：预设下拉行。 */
+	private presetDefinition(
 		key: string,
 		presets: readonly Preset[],
-		current: string,
-		save: (value: string) => Promise<void>,
-		options?: PresetOptions,
-	): void {
+		apply: (value: string) => void,
+	): SettingDefinition {
 		const name = t(`${key}.name`);
-		const row = new Setting(container).setName(name);
-		if (hasKey(`${key}.desc`)) row.setDesc(t(`${key}.desc`));
-
-		const customName = t("settings.custom.name", { name });
-		const customControl = options
-			? this.addLength(container, customName, current, options.units, save, { allowZero: options.allowZero })
-			: this.addText(container, customName, current, save);
-		const { row: custom, input } = customControl;
-		const selected = presets.some(([value]) => value === current) ? current : "custom";
-		custom.settingEl.hidden = selected !== "custom";
-
-		row.addDropdown((dropdown) => {
-			dropdown.selectEl.setAttribute("aria-label", name);
-			for (const [value, label] of presets) dropdown.addOption(value, t(label));
-			dropdown.addOption("custom", t("settings.custom")).setValue(selected).onChange((value) => {
-				custom.settingEl.hidden = value !== "custom";
-				if (value === "custom") {
-					input.focus();
-					return;
-				}
-				customControl.setValue(value);
-				return save(value);
-			});
-		});
-	}
-
-	private addAppearance(panel: HTMLElement): void {
-		const settings = this.plugin.settings;
-		const example = panel.createDiv({ cls: "html-frame-surface html-frame-settings-example" });
-		const sample = example.createDiv({ cls: "html-frame-settings-example-content" });
-		sample.createEl("strong", { text: t("settings.appearance.preview") });
-
-		const appearanceName = t("settings.appearance.name");
-		const row = new Setting(panel).setName(appearanceName);
-		const custom = panel.createDiv({ cls: "html-frame-settings-subgroup" });
-		const heading = custom.createDiv({ cls: "html-frame-settings-subgroup-heading" });
-		heading.createSpan({ text: t("settings.appearance.custom") });
-		heading.createSpan({ cls: "html-frame-settings-subgroup-desc", text: t("settings.appearance.custom.desc") });
-		const appearance = settings.appearance;
-		const hasOtherOverrides = Boolean(appearance.radius || appearance.padding || appearance.background);
-		let legacyMode: NonNullable<HtmlFrameSettings["appearanceMode"]> = "theme";
-		if (hasOtherOverrides || (appearance.border && appearance.border !== "none")) legacyMode = "custom";
-		else if (appearance.border === "none") legacyMode = "borderless";
-		const selected = settings.appearanceMode ?? legacyMode;
-		custom.hidden = selected !== "custom";
-
-		applyCardAppearance(example, settings);
-		let customBuilt = false;
-		const buildCustom = () => {
-			if (customBuilt) return;
-			customBuilt = true;
-			this.addCustomAppearance(custom, example);
-		};
-		if (!custom.hidden) buildCustom();
-
-		row.addDropdown((dropdown) => {
-			dropdown.selectEl.setAttribute("aria-label", appearanceName);
-			dropdown
-				.addOption("theme", t("settings.appearance.theme"))
-				.addOption("borderless", t("settings.appearance.borderless"))
-				.addOption("custom", t("settings.custom"))
-				.setValue(selected)
-				.onChange((value) => {
-					settings.appearanceMode = value as HtmlFrameSettings["appearanceMode"];
-					custom.hidden = value !== "custom";
-					applyCardAppearance(example, settings);
-					if (!custom.hidden) buildCustom();
-					return this.save();
+		return {
+			name,
+			...(hasKey(`${key}.desc`) ? { desc: t(`${key}.desc`) } : {}),
+			render: (setting) => {
+				const selected = this.presetSelection(key, presets);
+				setting.addDropdown((dropdown) => {
+					dropdown.selectEl.setAttribute("aria-label", name);
+					for (const [value, label] of presets) dropdown.addOption(value, t(label));
+					dropdown.addOption("custom", t("settings.custom")).setValue(selected).onChange((value) => {
+						if (value === "custom") {
+							this.pendingCustom.add(key);
+							const row = this.customRows.get(key);
+							if (row) row.hidden = false;
+							this.customInputs.get(key)?.input.focus();
+							return;
+						}
+						this.pendingCustom.delete(key);
+						const row = this.customRows.get(key);
+						if (row) row.hidden = true;
+						this.customInputs.get(key)?.setValue(value);
+						apply(value);
+					});
 				});
-		});
+			},
+		};
 	}
 
-	private addCustomAppearance(container: HTMLElement, example: HTMLElement): void {
-		const settings = this.plugin.settings;
-		const appearance = settings.appearance;
+	/** 卡片尺寸：自定义行，只在选中“自定义”时显示。 */
+	private customPresetDefinition(
+		key: string,
+		presets: readonly Preset[],
+		units: readonly Preset[],
+		apply: (value: string) => void,
+	): SettingDefinition {
+		const name = t("settings.custom.name", { name: t(`${key}.name`) });
+		return {
+			name,
+			render: (setting) => {
+				const control = this.buildLengthControl(
+					setting.controlEl,
+					name,
+					this.presetValue(key),
+					units,
+					(value) => {
+						apply(value);
+						return Promise.resolve();
+					},
+				);
+				this.customInputs.set(key, control);
+				this.customRows.set(key, setting.settingEl);
+				setting.settingEl.hidden = !this.isCustom(key, presets);
+			},
+		};
+	}
+
+	/** 卡片尺寸：最小高度。 */
+	private minHeightDefinition(): SettingDefinition {
+		const name = t("settings.minHeight.name");
+		return {
+			name,
+			desc: t("settings.minHeight.desc"),
+			render: (setting) => {
+				this.buildLengthControl(
+					setting.controlEl,
+					name,
+					this.plugin.settings.minHeight,
+					PIXEL_UNITS,
+					(value) => {
+						this.plugin.settings.minHeight = value || DEFAULT_SETTINGS.minHeight;
+						return this.save();
+					},
+				);
+			},
+		};
+	}
+
+	/** 卡片外观：预览。 */
+	private previewDefinition(): SettingDefinition {
+		return {
+			name: t("settings.appearance.preview"),
+			render: (setting) => {
+				setting.settingEl.empty();
+				setting.settingEl.classList.add("html-frame-settings-preview-row");
+				const example = setting.settingEl.createDiv({ cls: "html-frame-surface html-frame-settings-example" });
+				const sample = example.createDiv({ cls: "html-frame-settings-example-content" });
+				sample.createEl("strong", { text: t("settings.appearance.preview") });
+				this.previewEl = example;
+				applyCardAppearance(example, this.plugin.settings);
+			},
+		};
+	}
+
+	/** 卡片外观：外观模式。 */
+	private appearanceModeDefinition(): SettingDefinition {
+		const name = t("settings.appearance.name");
+		return {
+			name,
+			render: (setting) => {
+				setting.addDropdown((dropdown) => {
+					dropdown.selectEl.setAttribute("aria-label", name);
+					dropdown
+						.addOption("theme", t("settings.appearance.theme"))
+						.addOption("borderless", t("settings.appearance.borderless"))
+						.addOption("custom", t("settings.custom"))
+						.setValue(this.appearanceMode())
+						.onChange(async (value) => {
+							this.plugin.settings.appearanceMode = value as HtmlFrameSettings["appearanceMode"];
+							if (this.customSubgroup) this.customSubgroup.hidden = value !== "custom";
+							if (this.previewEl) applyCardAppearance(this.previewEl, this.plugin.settings);
+							await this.save();
+						});
+				});
+			},
+		};
+	}
+
+	/** 卡片外观：自定义子面板。 */
+	private customAppearanceDefinition(): SettingDefinition {
+		return {
+			name: t("settings.appearance.custom"),
+			desc: t("settings.appearance.custom.desc"),
+			aliases: ["border", "radius", "padding", "background", "css"],
+			render: (setting) => {
+				setting.settingEl.empty();
+				setting.settingEl.classList.add("html-frame-settings-subgroup-host");
+				const custom = setting.settingEl.createDiv({ cls: "html-frame-settings-subgroup" });
+				const heading = custom.createDiv({ cls: "html-frame-settings-subgroup-heading" });
+				heading.createSpan({ text: t("settings.appearance.custom") });
+				heading.createSpan({ cls: "html-frame-settings-subgroup-desc", text: t("settings.appearance.custom.desc") });
+				this.addCustomAppearance(custom);
+				this.customSubgroup = custom;
+				custom.hidden = this.appearanceMode() !== "custom";
+			},
+		};
+	}
+
+	/** 渲染与交互：允许 HTML 脚本。 */
+	private allowHtmlScriptsDefinition(): SettingDefinition {
+		const name = t("settings.allowHtmlScripts.name");
+		return {
+			name,
+			desc: t("settings.allowHtmlScripts.desc"),
+			render: (setting) => {
+				setting.addToggle((toggle) => {
+					toggle.toggleEl.setAttribute("aria-label", name);
+					toggle.setValue(this.plugin.settings.allowHtmlScripts).onChange((value) => {
+						void this.plugin.setAllowHtmlScripts(value);
+					});
+				});
+			},
+		};
+	}
+
+	/** 渲染与交互：自动隐藏工具条。 */
+	private autoHideToolbarDefinition(): SettingDefinition {
+		const name = t("settings.autoHideToolbar.name");
+		return {
+			name,
+			desc: t("settings.autoHideToolbar.desc"),
+			render: (setting) => {
+				setting.addToggle((toggle) => {
+					toggle.toggleEl.setAttribute("aria-label", name);
+					toggle.setValue(this.plugin.settings.autoHideToolbar).onChange((value) => {
+						this.plugin.settings.autoHideToolbar = value;
+						void this.save();
+					});
+				});
+			},
+		};
+	}
+
+	/** 渲染与交互：滚动到附近再加载。 */
+	private lazyMountDefinition(): SettingDefinition {
+		const name = t("settings.lazyMount.name");
+		return {
+			name,
+			desc: t("settings.lazyMount.desc"),
+			render: (setting) => {
+				setting.addToggle((toggle) => {
+					toggle.toggleEl.setAttribute("aria-label", name);
+					toggle.setValue(this.plugin.settings.lazyMount).onChange((value) => {
+						this.plugin.settings.lazyMount = value;
+						void this.save();
+					});
+				});
+			},
+		};
+	}
+
+	/** 进阶：文件大小上限的选择方式。 */
+	private fileSizeDefinition(): SettingDefinition {
+		const name = t("settings.maxFileSize.name");
+		return {
+			name,
+			desc: t("settings.maxFileSize.desc"),
+			render: (setting) => {
+				setting.addDropdown((dropdown) => {
+					dropdown.selectEl.setAttribute("aria-label", name);
+					dropdown.addOption("unlimited", t("settings.maxFileSize.unlimited")).addOption("limited", t("settings.maxFileSize.limited"));
+					dropdown.setValue(this.plugin.settings.maxFileSize ? "limited" : "unlimited").onChange(async (value) => {
+						const bytes = Math.round(Number(this.limitInput?.value || DEFAULT_LIMIT_MB) * MB);
+						this.plugin.settings.maxFileSize = value === "unlimited"
+							? 0
+							: Number.isFinite(bytes) && bytes > 0 ? bytes : DEFAULT_LIMIT_MB * MB;
+						if (this.limitRow) this.limitRow.hidden = value === "unlimited";
+						await this.save();
+						if (value !== "unlimited") this.limitInput?.focus();
+					});
+				});
+			},
+		};
+	}
+
+	/** 进阶：文件大小上限的 MB 数值。 */
+	private fileSizeLimitDefinition(): SettingDefinition {
+		const name = t("settings.maxFileSize.mb");
+		return {
+			name,
+			render: (setting) => {
+				setting.addText((text) => {
+					const input = text.setValue(String(this.plugin.settings.maxFileSize / MB || DEFAULT_LIMIT_MB)).inputEl;
+					input.setAttribute("aria-label", name);
+					input.type = "number";
+					input.min = String(1 / MB);
+					input.step = "any";
+					this.limitInput = input;
+					input.addEventListener("change", () => {
+						const bytes = Math.round(Number(input.value) * MB);
+						if (!Number.isFinite(bytes) || bytes <= 0) {
+							input.value = String(this.plugin.settings.maxFileSize / MB);
+							return;
+						}
+						this.plugin.settings.maxFileSize = bytes;
+						void this.save();
+					});
+				});
+				this.limitRow = setting.settingEl;
+				setting.settingEl.hidden = !this.plugin.settings.maxFileSize;
+			},
+		};
+	}
+
+	/** 进阶：调试日志。 */
+	private debugDefinition(): SettingDefinition {
+		const name = t("settings.debug.name");
+		return {
+			name,
+			desc: t("settings.debug.desc"),
+			render: (setting) => {
+				setting.addToggle((toggle) => {
+					toggle.toggleEl.setAttribute("aria-label", name);
+					toggle.setValue(this.plugin.settings.debug).onChange((value) => {
+						this.plugin.settings.debug = value;
+						void this.save(false);
+					});
+				});
+			},
+		};
+	}
+
+	/** 进阶：安装维护 Skill。 */
+	private agentSkillDefinition(): SettingDefinition {
+		return {
+			name: t("agentSkill.title"),
+			desc: t("agentSkill.description"),
+			render: (setting) => {
+				setting.addButton((button) => {
+					button.setButtonText(t("agentSkill.open"));
+					button.onClick(() => new AgentSkillModal(this.app).open());
+				});
+			},
+		};
+	}
+
+	/** 自定义外观面板内容。 */
+	private addCustomAppearance(container: HTMLElement): void {
+		const appearance = this.plugin.settings.appearance;
 		const save = () => {
-			applyCardAppearance(example, settings);
+			if (this.previewEl) applyCardAppearance(this.previewEl, this.plugin.settings);
 			return this.save();
 		};
 		const borderName = t("settings.appearance.border");
 		const borderRow = new Setting(container).setName(borderName);
-		const radiusKey = "settings.appearance.radius";
-		const paddingKey = "settings.appearance.padding";
-		this.addPreset(container, radiusKey, RADIUS_PRESETS, appearance.radius, (value) => {
+		this.addPreset(container, "settings.appearance.radius", RADIUS_PRESETS, appearance.radius, (value) => {
 			appearance.radius = value;
 			return save();
 		}, { units: PIXEL_UNITS, allowZero: true });
-		this.addPreset(container, paddingKey, PADDING_PRESETS, appearance.padding, (value) => {
+		this.addPreset(container, "settings.appearance.padding", PADDING_PRESETS, appearance.padding, (value) => {
 			appearance.padding = value;
 			return save();
 		}, { units: PIXEL_UNITS, allowZero: true });
@@ -337,9 +595,9 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		});
 
 		const picker = backgroundRow.controlEl.createEl("input", { attr: { type: "color", "aria-label": backgroundName } });
-		picker.value = this.backgroundPickerValue(example);
+		picker.value = this.backgroundPickerValue();
 		picker.addEventListener("input", () => {
-			example.style.background = picker.value;
+			if (this.previewEl) this.previewEl.style.background = picker.value;
 		});
 		picker.addEventListener("change", () => {
 			appearance.background = picker.value;
@@ -357,102 +615,50 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 			borderCss.value = appearance.border;
 			backgroundCss.value = appearance.background;
 			const saved = save();
-			picker.value = this.backgroundPickerValue(example);
+			picker.value = this.backgroundPickerValue();
 			return saved;
 		};
 	}
 
-	private backgroundPickerValue(example: HTMLElement): string {
-		const color = example.ownerDocument.defaultView?.getComputedStyle(example).backgroundColor;
-		const channels = color?.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-		return channels ? `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}` : "#dce5f5";
-	}
-
-	private addRendering(panel: HTMLElement): void {
-		const rendering = this.addGroup(panel, "settings.rendering");
-		const settings = this.plugin.settings;
-		const scriptName = t("settings.allowHtmlScripts.name");
-		new Setting(rendering).setName(scriptName).setDesc(t("settings.allowHtmlScripts.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", scriptName);
-			toggle.setValue(settings.allowHtmlScripts).onChange((value) => this.plugin.setAllowHtmlScripts(value));
-		});
-
-		const toolbarName = t("settings.autoHideToolbar.name");
-		new Setting(rendering).setName(toolbarName).setDesc(t("settings.autoHideToolbar.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", toolbarName);
-			toggle.setValue(settings.autoHideToolbar).onChange((value) => {
-				settings.autoHideToolbar = value;
-				return this.save();
-			});
-		});
-
-		const lazyName = t("settings.lazyMount.name");
-		new Setting(rendering).setName(lazyName).setDesc(t("settings.lazyMount.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", lazyName);
-			toggle.setValue(settings.lazyMount).onChange((value) => {
-				settings.lazyMount = value;
-				return this.save();
+	/** 自定义外观面板里的预设 + 自定义两行。 */
+	private addPreset(
+		container: HTMLElement,
+		key: string,
+		presets: readonly Preset[],
+		current: string,
+		save: (value: string) => Promise<void>,
+		options: { units: readonly Preset[]; allowZero?: boolean },
+	): void {
+		const name = t(`${key}.name`);
+		const row = new Setting(container).setName(name);
+		if (hasKey(`${key}.desc`)) row.setDesc(t(`${key}.desc`));
+		const customName = t("settings.custom.name", { name });
+		const custom = this.addLength(container, customName, current, options.units, save, { allowZero: options.allowZero });
+		const selected = presets.some(([value]) => value === current) ? current : "custom";
+		custom.row.settingEl.hidden = selected !== "custom";
+		row.addDropdown((dropdown) => {
+			dropdown.selectEl.setAttribute("aria-label", name);
+			for (const [value, label] of presets) dropdown.addOption(value, t(label));
+			dropdown.addOption("custom", t("settings.custom")).setValue(selected).onChange((value) => {
+				custom.row.settingEl.hidden = value !== "custom";
+				if (value === "custom") {
+					custom.input.focus();
+					return;
+				}
+				custom.setValue(value);
+				return save(value);
 			});
 		});
 	}
 
-	private addAdvanced(panel: HTMLElement): void {
-		const advanced = panel.createEl("details", { cls: "html-frame-settings-details html-frame-settings-section" });
-		advanced.createEl("summary", { cls: "setting-item", text: t("settings.advanced") });
-		const settings = this.plugin.settings;
-		const sizeName = t("settings.maxFileSize.name");
-		const sizeRow = new Setting(advanced).setName(sizeName).setDesc(t("settings.maxFileSize.desc"));
-		const { row: sizeInputRow, input: sizeInput } = this.addText(advanced, t("settings.maxFileSize.mb"), String(settings.maxFileSize / MB || DEFAULT_LIMIT_MB), (value) => {
-			const bytes = Math.round(Number(value) * MB);
-			if (!Number.isFinite(bytes) || bytes <= 0) {
-				sizeInput.value = String(settings.maxFileSize / MB);
-				return Promise.resolve();
-			}
-			settings.maxFileSize = bytes;
-			return this.save();
-		});
-		sizeInput.type = "number";
-		sizeInput.min = String(1 / MB);
-		sizeInput.step = "any";
-		const inputRow = sizeInputRow.settingEl;
-		inputRow.hidden = !settings.maxFileSize;
-		sizeRow.addDropdown((dropdown) => {
-			dropdown.selectEl.setAttribute("aria-label", sizeName);
-			dropdown.addOption("unlimited", t("settings.maxFileSize.unlimited")).addOption("limited", t("settings.maxFileSize.limited"));
-			dropdown.setValue(settings.maxFileSize ? "limited" : "unlimited").onChange((value) => {
-				inputRow.hidden = value === "unlimited";
-				const bytes = Math.round(Number(sizeInput.value) * MB);
-				settings.maxFileSize = inputRow.hidden ? 0 : Number.isFinite(bytes) && bytes > 0 ? bytes : DEFAULT_LIMIT_MB * MB;
-				if (!inputRow.hidden) sizeInput.focus();
-				return this.save();
-			});
-		});
-
-		const debugName = t("settings.debug.name");
-		new Setting(advanced).setName(debugName).setDesc(t("settings.debug.desc")).addToggle((toggle) => {
-			toggle.toggleEl.setAttribute("aria-label", debugName);
-			toggle.setValue(settings.debug).onChange((value) => {
-				settings.debug = value;
-				return this.save(false);
-			});
-		});
-
-		new Setting(advanced)
-			.setName(t("agentSkill.title"))
-			.setDesc(t("agentSkill.description"))
-			.addButton((button) => {
-				button.setButtonText(t("agentSkill.open"));
-				button.onClick(() => new AgentSkillModal(this.app).open());
-			});
-	}
-
+	/** 自定义面板里的一行文本输入。 */
 	private addText(
 		container: HTMLElement,
 		name: string,
 		current: string,
 		save: (value: string) => Promise<void>,
 		desc = "",
-	): CustomControl {
+	): LengthControl & { row: Setting } {
 		let input!: HTMLInputElement;
 		const row = new Setting(container).setName(name).setDesc(desc).addText((text) => {
 			input = text.setValue(current).inputEl;
@@ -462,24 +668,38 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 		return { row, input, setValue: (value) => { input.value = value; } };
 	}
 
+	/** 自定义面板里的一行长度输入。 */
 	private addLength(
 		container: HTMLElement,
 		name: string,
 		current: string,
 		units: readonly Preset[],
 		save: (value: string) => Promise<void>,
-		options: { desc?: string; allowZero?: boolean } = {},
-	): CustomControl {
+		options: LengthOptions = {},
+	): LengthControl & { row: Setting } {
 		const parsed = parseLength(current);
 		if (current.trim() !== "" && !parsed) {
 			return this.addText(container, name, current, save, options.desc ?? "");
 		}
+		const row = new Setting(container).setName(name).setDesc(options.desc ?? "");
+		const control = this.buildLengthControl(row.controlEl, name, current, units, save, options);
+		return { row, input: control.input, setValue: control.setValue };
+	}
 
+	/** 在给定容器里生成长度输入控件（数字输入 + 可选单位）。 */
+	private buildLengthControl(
+		controlEl: HTMLElement,
+		name: string,
+		current: string,
+		units: readonly Preset[],
+		save: (value: string) => Promise<void>,
+		options: LengthOptions = {},
+	): LengthControl {
+		const parsed = parseLength(current);
 		const defaultUnit = units[0][0];
 		const initialNumber = parsed?.number ?? "";
 		const initialUnit = parsed?.unit || defaultUnit;
-		const row = new Setting(container).setName(name).setDesc(options.desc ?? "");
-		const wrap = row.controlEl.createDiv({ cls: "html-frame-settings-length" });
+		const wrap = controlEl.createDiv({ cls: "html-frame-settings-length" });
 		const input = wrap.createEl("input", {
 			attr: {
 				type: "number",
@@ -550,6 +770,44 @@ export class HtmlFrameSettingTab extends PluginSettingTab {
 				lastUnit = unit;
 			}
 		};
-		return { row, input, setValue };
+		return { input, setValue };
+	}
+
+	/** 外观模式：优先用显式设置，否则按旧值推断。 */
+	private appearanceMode(): "theme" | "borderless" | "custom" {
+		const settings = this.plugin.settings;
+		if (settings.appearanceMode) return settings.appearanceMode;
+		const appearance = settings.appearance;
+		const hasOtherOverrides = Boolean(appearance.radius || appearance.padding || appearance.background);
+		if (hasOtherOverrides || (appearance.border && appearance.border !== "none")) return "custom";
+		if (appearance.border === "none") return "borderless";
+		return "theme";
+	}
+
+	/** 卡片尺寸预设的当前取值。 */
+	private presetValue(key: string): string {
+		if (key === "settings.defaultWidth") return this.plugin.settings.defaultWidth;
+		if (key === "settings.maxHeight") return this.plugin.settings.maxHeight;
+		return "";
+	}
+
+	/** 卡片尺寸预设的选中项：命中预设用预设值，否则视为自定义。 */
+	private presetSelection(key: string, presets: readonly Preset[]): string {
+		if (this.pendingCustom.has(key)) return "custom";
+		const current = this.presetValue(key);
+		return presets.some(([value]) => value === current) ? current : "custom";
+	}
+
+	/** 是否处于自定义模式：用户刚选了“自定义”，或当前值不在预设里。 */
+	private isCustom(key: string, presets: readonly Preset[]): boolean {
+		if (this.pendingCustom.has(key)) return true;
+		const current = this.presetValue(key);
+		return !presets.some(([value]) => value === current);
+	}
+
+	private backgroundPickerValue(): string {
+		const color = this.previewEl?.ownerDocument.defaultView?.getComputedStyle(this.previewEl).backgroundColor;
+		const channels = color?.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+		return channels ? `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}` : "#dce5f5";
 	}
 }

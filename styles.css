@@ -504,6 +504,26 @@
 	margin-top: 1rem;
 }
 
+/* 预览行与子面板宿主行：去掉 Obsidian 设置行的内边距、底色和分隔线。 */
+.html-frame-settings .setting-item.html-frame-settings-preview-row {
+	display: block;
+	padding: 8px;
+	background: transparent;
+	border: none;
+}
+
+.html-frame-settings .setting-item.html-frame-settings-subgroup-host {
+	display: block;
+	padding: 0;
+	background: transparent;
+	border: none;
+}
+
+.html-frame-settings .setting-item.html-frame-settings-preview-row::before,
+.html-frame-settings .setting-item.html-frame-settings-subgroup-host::before {
+	content: none;
+}
+
 .html-frame-settings-details > summary.setting-item {
 	display: list-item;
 	padding: 0.5em 0;
@@ -611,6 +631,14 @@
 
 	.html-frame-settings .setting-item-info {
 		margin-inline-end: 0;
+	}
+
+	.html-frame-settings .setting-item.html-frame-settings-preview-row {
+		padding-inline: 8px;
+	}
+
+	.html-frame-settings .setting-item.html-frame-settings-subgroup-host {
+		padding-inline: 0;
 	}
 
     .html-frame-settings .setting-item-control {

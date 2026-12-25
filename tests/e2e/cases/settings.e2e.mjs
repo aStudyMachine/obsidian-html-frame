@@ -85,34 +85,34 @@ export async function run({ page }) {
 		};
 	})()`);
 	const panel = ".html-frame-settings";
-        const groups = await page.ev(`Array.from(document.querySelector('${panel}').children, (group) => ({
+	const groups = await page.ev(`Array.from(document.querySelector('${panel}').children, (group) => ({
                 name: group.querySelector('.setting-item-heading .setting-item-name')?.textContent.trim() ?? group.firstElementChild.textContent.trim(),
                 controls: Array.from(group.querySelectorAll('[aria-label]'), (control) => control.ariaLabel),
         }))`);
 	const chinese = groups[0]?.name === "通用";
-        assert.deepEqual(groups.map((group) => group.name), chinese
-                ? ["通用", "卡片尺寸", "卡片外观", "渲染与交互", "进阶"]
-                : ["General", "Card size", "Card appearance", "Rendering & interactions", "Advanced"]);
-        assert.ok(groups[0].controls.includes(chinese ? "界面语言" : "Language"));
-        assert.ok(groups[1].controls.includes(chinese ? "卡片最小高度" : "Min card height"));
-        assert.ok(groups[2].controls.includes(chinese ? "外观模式" : "Appearance mode"));
-        assert.ok(groups[3].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
-        assert.ok(groups[3].controls.includes(chinese ? "自动隐藏卡片工具条" : "Auto-hide card toolbar"));
-        assert.ok(groups[4].controls.includes(chinese ? "调试日志" : "Debug logging"));
-        const languageLabel = chinese ? "界面语言" : "Language";
-        const originalLanguage = await page.ev(`document.querySelector('${panel} select[aria-label=${JSON.stringify(languageLabel)}]').value`);
-        const otherLanguage = chinese ? "en" : "zh";
-        const otherHeading = otherLanguage === "zh" ? "通用" : "General";
-        await changeSelect(page, languageLabel, otherLanguage);
-        await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(otherHeading)}`), { label: "切换语言后设置页立即刷新" });
-        await changeSelect(page, otherLanguage === "zh" ? "界面语言" : "Language", originalLanguage);
-        const originalHeading = chinese ? "通用" : "General";
-        await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(originalHeading)}`), { label: "恢复语言后设置页重新渲染" });
-        const headingNameCounts = await page.ev(`Array.from(document.querySelectorAll('${panel} .setting-item-heading'), (heading) => heading.querySelectorAll('.setting-item-name').length)`);
-        assert.ok(headingNameCounts.length > 0 && headingNameCounts.every((count) => count === 1));
-        const minHeightNumber = await page.ev(`document.querySelector('${panel} input[aria-label=${JSON.stringify(chinese ? "卡片最小高度" : "Min card height")}]').type`);
-        assert.equal(minHeightNumber, "number");
-        const previewSpacing = await page.ev(`(() => {
+	assert.deepEqual(groups.map((group) => group.name), chinese
+		? ["通用", "卡片尺寸", "卡片外观", "渲染与交互", "进阶"]
+		: ["General", "Card size", "Card appearance", "Rendering & interactions", "Advanced"]);
+	assert.ok(groups[0].controls.includes(chinese ? "界面语言" : "Language"));
+	assert.ok(groups[1].controls.includes(chinese ? "卡片最小高度" : "Min card height"));
+	assert.ok(groups[2].controls.includes(chinese ? "外观模式" : "Appearance mode"));
+	assert.ok(groups[3].controls.includes(chinese ? "允许 HTML 执行脚本" : "Allow HTML scripts"));
+	assert.ok(groups[3].controls.includes(chinese ? "自动隐藏卡片工具条" : "Auto-hide card toolbar"));
+	assert.ok(groups[4].controls.includes(chinese ? "调试日志" : "Debug logging"));
+	const languageLabel = chinese ? "界面语言" : "Language";
+	const originalLanguage = await page.ev(`document.querySelector('${panel} select[aria-label=${JSON.stringify(languageLabel)}]').value`);
+	const otherLanguage = chinese ? "en" : "zh";
+	const otherHeading = otherLanguage === "zh" ? "通用" : "General";
+	await changeSelect(page, languageLabel, otherLanguage);
+	await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(otherHeading)}`), { label: "切换语言后设置页立即刷新" });
+	await changeSelect(page, otherLanguage === "zh" ? "界面语言" : "Language", originalLanguage);
+	const originalHeading = chinese ? "通用" : "General";
+	await waitFor(() => page.ev(`document.querySelector('${panel} .setting-item-heading .setting-item-name')?.textContent.trim() === ${JSON.stringify(originalHeading)}`), { label: "恢复语言后设置页重新渲染" });
+	const headingNameCounts = await page.ev(`Array.from(document.querySelectorAll('${panel} .setting-item-heading'), (heading) => heading.querySelectorAll('.setting-item-name').length)`);
+	assert.ok(headingNameCounts.length > 0 && headingNameCounts.every((count) => count === 1));
+	const minHeightNumber = await page.ev(`document.querySelector('${panel} input[aria-label=${JSON.stringify(chinese ? "卡片最小高度" : "Min card height")}]').type`);
+	assert.equal(minHeightNumber, "number");
+	const previewSpacing = await page.ev(`(() => {
                 const panel = document.querySelector('${panel}');
                 const example = panel.querySelector('.html-frame-settings-example');
                 const items = example.closest('.setting-items');
@@ -120,12 +120,14 @@ export async function run({ page }) {
                 const box = items.getBoundingClientRect();
                 return { top: rect.top - box.top, left: rect.left - box.left, right: box.right - rect.right };
         })()`);
-        assert.ok(previewSpacing.top >= 8 && previewSpacing.left >= 8 && previewSpacing.right >= 8, JSON.stringify(previewSpacing));
-        assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), true);
-	const advanced = `document.querySelector('${panel} details.html-frame-settings-section')`;
-	assert.equal(await page.ev(`${advanced}.open`), false);
-	const installButton = `${advanced}.querySelector('button')`;
-	assert.equal(await page.ev(`${installButton}.focus(); document.activeElement === ${installButton}`), false);
+	assert.ok(previewSpacing.top >= 8 && previewSpacing.left >= 8 && previewSpacing.right >= 8, JSON.stringify(previewSpacing));
+	assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), true);
+	// 进阶分组现在是常规分组：文件大小上限与安装按钮都直接可见、可聚焦。
+	const advancedGroup = `document.querySelectorAll('${panel} > .setting-group')[4]`;
+	const sizeLabel = chinese ? "HTML 文件大小" : "HTML file size";
+	assert.equal(await page.ev(`!!${advancedGroup}.querySelector('select[aria-label=${JSON.stringify(sizeLabel)}]')`), true);
+	const installButton = `${advancedGroup}.querySelector('button')`;
+	assert.equal(await page.ev(`${installButton}.focus(); document.activeElement === ${installButton}`), true);
 	const plugin = "window.app.plugins.plugins['html-frame']";
 	const toolbarToggle = `document.querySelector('${panel} :is([aria-label="自动隐藏卡片工具条"], [aria-label="Auto-hide card toolbar"])')`;
 	for (const enabled of [true, false]) {
@@ -143,9 +145,9 @@ export async function run({ page }) {
 
 	await changeSelect(page, labels.appearance, "borderless");
 	assert.equal(await page.ev(`getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).borderTopStyle`), "none");
-        await changeSelect(page, labels.appearance, "custom");
-        assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), false);
-        const picker = `document.querySelector('${panel} input[type="color"]')`;
+	await changeSelect(page, labels.appearance, "custom");
+	assert.equal(await page.ev(`document.querySelector('${panel} .html-frame-settings-subgroup').hidden`), false);
+	const picker = `document.querySelector('${panel} input[type="color"]')`;
 	const previewColor = `getComputedStyle(document.querySelector('${panel} .html-frame-settings-example')).backgroundColor`;
 	assert.equal(await page.ev(`${picker}.getClientRects().length`), 1);
 	await page.ev(`${picker}.value = '#395778'; ${picker}.dispatchEvent(new Event('input'))`);
@@ -160,7 +162,7 @@ export async function run({ page }) {
 	await checkLayout(page, 1280, "light");
 	await changeSelect(page, labels.appearance, "custom");
 	assert.equal(await page.ev(previewColor), "rgb(57, 87, 120)");
-	const customCss = `document.querySelector('${panel} details:not(.html-frame-settings-section)')`;
+	const customCss = `document.querySelector('${panel} details.html-frame-settings-details')`;
 	const customSummary = `${customCss}.querySelector('summary')`;
 	await page.ev(`${picker}.closest('.setting-item').querySelector('button').focus()`);
 	await pressKey(page, "Tab", "Tab", 9);
@@ -170,15 +172,17 @@ export async function run({ page }) {
 	await pressKey(page, "Enter", "Enter", 13);
 	assert.equal(await page.ev(`${customCss}.open`), false);
 
-	const advancedSummary = `${advanced}.querySelector('summary')`;
 	const lazyLabel = chinese ? "滚动到卡片附近时再加载" : "Load cards as you scroll";
 	const lazyToggle = `document.querySelector('${panel} [aria-label=${JSON.stringify(lazyLabel)}]')`;
 	await page.ev(`${lazyToggle}.focus()`);
-	await pressKey(page, "Tab", "Tab", 9);
-	assert.equal(await page.ev(`document.activeElement === ${advancedSummary}`), true);
-	await pressKey(page, "Enter", "Enter", 13);
-	assert.equal(await page.ev(`${advanced}.open`), true);
-	assert.equal(await page.ev(`${installButton}.focus(); document.activeElement === ${installButton}`), true);
+	// 进阶分组现在是常规分组：Tab 可能先落在分组行上，再落到具体控件，逐次 Tab 直到命中文件大小下拉。
+	let reachedSizeSelect = false;
+	for (let step = 0; step < 6 && !reachedSizeSelect; step++) {
+		await pressKey(page, "Tab", "Tab", 9);
+		reachedSizeSelect = await page.ev(`document.activeElement === document.querySelector('${panel} select[aria-label=${JSON.stringify(sizeLabel)}]')`);
+	}
+	assert.equal(reachedSizeSelect, true);
+	assert.equal(await page.ev(`document.activeElement.closest('.setting-group') === ${advancedGroup}`), true);
 	await checkLayout(page, 640, "light");
 	await checkLayout(page, 640, "dark");
 	await checkLayout(page, 420, "dark");

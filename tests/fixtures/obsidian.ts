@@ -144,44 +144,164 @@ export const Platform = {
 	isMobileApp: false,
 };
 
-export class PluginSettingTab {}
+/**
+ * 声明式设置定义。跟 Obsidian 的类型对齐到单测需要的程度。
+ */
+export interface SettingDefinitionBase {
+	name: string;
+	desc?: string | DocumentFragment;
+	aliases?: string[];
+	searchable?: boolean | (() => boolean);
+	visible?: boolean | (() => boolean);
+}
+
+export interface SettingDefinitionRender extends SettingDefinitionBase {
+	render: (setting: Setting, group: SettingGroup) => void | (() => void);
+}
+
+export interface SettingDefinitionGroup {
+	type: "group" | "list";
+	heading?: string;
+	cls?: string;
+	items?: SettingDefinitionItem[];
+	visible?: boolean | (() => boolean);
+}
+
+export type SettingDefinitionItem = SettingDefinitionRender | SettingDefinitionGroup;
 
 export class SettingGroup {
-        listEl: HTMLElement;
-        private groupEl: HTMLElement;
-        private nameEl: HTMLElement;
+	groupEl: HTMLElement;
+	listEl: HTMLElement;
+	private nameEl: HTMLElement;
+	private headerEl: HTMLElement;
 
-        constructor(containerEl: HTMLElement) {
-                this.groupEl = containerEl.createDiv({ cls: "setting-group" });
-                const heading = this.groupEl.createDiv({ cls: "setting-item setting-item-heading" });
-                this.nameEl = heading.createDiv({ cls: "setting-item-name" });
-                heading.createDiv({ cls: "setting-item-control" });
-                this.groupEl.createDiv({ cls: "setting-group-search", attr: { tabindex: "-1" } });
-                this.listEl = this.groupEl.createDiv({ cls: "setting-items" });
-        }
+	constructor(containerEl: HTMLElement) {
+		this.groupEl = containerEl.createDiv({ cls: "setting-group" });
+		this.headerEl = this.groupEl.createDiv({ cls: "setting-item setting-item-heading" });
+		this.nameEl = this.headerEl.createDiv({ cls: "setting-item-name" });
+		this.headerEl.createDiv({ cls: "setting-item-control" });
+		this.groupEl.createDiv({ cls: "setting-group-search", attr: { tabindex: "-1" } });
+		this.listEl = this.groupEl.createDiv({ cls: "setting-items" });
+	}
 
-        setHeading(text: string | DocumentFragment): this {
-                // 真实 Obsidian 会把非字符串直接写入 textContent，DocumentFragment 会变成 [object DocumentFragment]。
-                this.nameEl.textContent = String(text);
-                return this;
-        }
+	setHeading(text: string | DocumentFragment): this {
+		// 真实 Obsidian 会把非字符串直接写入 textContent，DocumentFragment 会变成 [object DocumentFragment]。
+		const value = String(text);
+		this.nameEl.textContent = value;
+		// 空标题时标题会被摘掉，非空才回到分组顶部。
+		if (!value) {
+			this.headerEl.remove();
+		} else if (!this.headerEl.isConnected) {
+			this.groupEl.prepend(this.headerEl);
+		}
+		return this;
+	}
+
+	addClass(...cls: string[]): this {
+		this.groupEl.classList.add(...cls);
+		return this;
+	}
+
+	addSetting(build: (setting: Setting) => void): Setting {
+		const setting = new Setting(this.listEl);
+		build(setting);
+		return setting;
+	}
+
+	addSearch(): this {
+		return this;
+	}
+
+	addExtraButton(): this {
+		return this;
+	}
+}
+
+/**
+ * 设置页替身。
+ *
+ * 真实的 Obsidian 会用 `getSettingDefinitions()` 声明式渲染设置页；
+ * 这里复刻一份最小渲染器，让单测能覆盖真实的渲染路径。
+ */
+export class PluginSettingTab {
+	containerEl: HTMLElement;
+	app: unknown;
+	plugin: unknown;
+	settingItems: SettingDefinitionItem[] = [];
+
+	constructor(app?: unknown, plugin?: unknown) {
+		this.app = app;
+		this.plugin = plugin;
+		this.containerEl = document.createElement("div");
+	}
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [];
+	}
+
+	/** 重新渲染整页：清空容器，按分组和定义重建设置项。 */
+	update(): void {
+		this.settingItems = this.getSettingDefinitions();
+		this.containerEl.empty();
+		for (const definition of this.settingItems) {
+			if (!("type" in definition)) continue;
+			const group = new SettingGroup(this.containerEl);
+			if (definition.heading) group.setHeading(definition.heading);
+			for (const item of definition.items ?? []) {
+				if (!("render" in item)) continue;
+				const setting = new Setting(group.listEl);
+				setting.setName(item.name);
+				if (item.desc !== undefined) setting.setDesc(item.desc as string);
+				const visible = typeof item.visible === "function" ? item.visible() : item.visible !== false;
+				setting.settingEl.hidden = !visible;
+				item.render(setting, group);
+			}
+		}
+	}
+
+	refreshDomState(): void {
+		// 单测里没有依赖可见性谓词的状态变化，空实现即可。
+	}
 }
 
 /** 设置项替身只创建测试需要的原生控件及事件。 */
 export class Setting {
 	settingEl: HTMLElement;
+	infoEl: HTMLElement;
+	nameEl: HTMLElement;
+	descEl: HTMLElement;
 	controlEl: HTMLElement;
 
 	constructor(containerEl: HTMLElement) {
 		this.settingEl = containerEl.createDiv({ cls: "setting-item" });
+		this.infoEl = this.settingEl.createDiv({ cls: "setting-item-info" });
+		this.nameEl = this.infoEl.createDiv({ cls: "setting-item-name" });
+		this.descEl = this.infoEl.createDiv({ cls: "setting-item-description" });
 		this.controlEl = this.settingEl.createDiv({ cls: "setting-item-control" });
 	}
 
-	setName(_name: string): this {
+	setName(name: string): this {
+		this.nameEl.textContent = name;
 		return this;
 	}
 
-	setDesc(_desc: string): this {
+	setDesc(desc: string): this {
+		this.descEl.textContent = desc;
+		return this;
+	}
+
+	setClass(cls: string): this {
+		this.settingEl.classList.add(...cls.split(" ").filter(Boolean));
+		return this;
+	}
+
+	setDisabled(disabled: boolean): this {
+		this.settingEl.classList.toggle("is-disabled", disabled);
+		return this;
+	}
+
+	clear(): this {
+		this.controlEl.empty();
 		return this;
 	}
 
@@ -272,3 +392,47 @@ export function getLanguage(): string {
 }
 
 export type App = Record<string, unknown>;
+
+/**
+ * requestUrl 替身。
+ *
+ * 真实 Obsidian 的 `requestUrl` 走宿主网络层，单测里改成可注入的处理器：
+ * 测试用 `setRequestUrlHandler` 覆盖行为，用 `resetRequestUrlHandler` 还原默认行为。
+ */
+export interface RequestUrlRequest {
+	url: string;
+	method?: string;
+	headers?: Record<string, string>;
+}
+
+export interface RequestUrlResponse {
+	status: number;
+	text: string;
+	arrayBuffer?: ArrayBuffer;
+}
+
+export type RequestUrlHandler = (request: RequestUrlRequest) => Promise<RequestUrlResponse>;
+
+const defaultRequestUrlHandler: RequestUrlHandler = async () => {
+	throw new Error("requestUrl 替身未配置处理器");
+};
+
+let requestUrlHandler: RequestUrlHandler = defaultRequestUrlHandler;
+
+/** 覆盖 requestUrl 行为，返回还原函数。 */
+export function setRequestUrlHandler(handler: RequestUrlHandler): () => void {
+	const previous = requestUrlHandler;
+	requestUrlHandler = handler;
+	return () => {
+		requestUrlHandler = previous;
+	};
+}
+
+/** 还原为默认（抛错）的 requestUrl 行为。 */
+export function resetRequestUrlHandler(): void {
+	requestUrlHandler = defaultRequestUrlHandler;
+}
+
+export async function requestUrl(request: RequestUrlRequest): Promise<RequestUrlResponse> {
+	return requestUrlHandler(request);
+}

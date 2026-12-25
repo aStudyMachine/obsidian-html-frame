@@ -22,9 +22,8 @@ async function changeLanguage(page, language) {
 
 async function openPreview(page) {
 	await page.ev(`(() => {
-		const advanced = document.querySelector('.html-frame-settings details.html-frame-settings-section');
-		if (!advanced.open) advanced.querySelector('summary').click();
-		const button = [...advanced.querySelectorAll('button')].find(
+		// 进阶分组现在是常规分组，安装按钮直接可见。
+		const button = [...document.querySelectorAll('.html-frame-settings button')].find(
 			(button) => ['预览安装', 'Preview install'].includes(button.textContent)
 		);
 		if (!button?.getClientRects().length) throw new Error('安装预览按钮不可见');

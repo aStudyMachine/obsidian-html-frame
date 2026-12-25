@@ -30,7 +30,7 @@ function makeTab(overrides: Partial<HtmlFrameSettings> = {}): Harness {
 	const tab = new HtmlFrameSettingTab({} as never, plugin as never);
 	(tab as unknown as { containerEl: HTMLElement }).containerEl = containerEl;
 	(tab as unknown as { app: unknown }).app = {};
-	tab.display();
+	tab.update();
 
 	return {
 		tab,
@@ -58,16 +58,17 @@ afterEach(() => {
 	Platform.isMobileApp = false;
 });
 
-it("重复 display 不叠加控件", () => {
+it("重复 update 不叠加控件", () => {
 	const { tab, containerEl } = makeTab();
 	const firstCount = containerEl.children.length;
-	tab.display();
+	expect(firstCount).toBe(5);
+	tab.update();
 	expect(containerEl.children.length).toBe(firstCount);
 });
 
 it("设置按用途分组，进阶只放低频设置", () => {
 	const { containerEl } = makeTab();
-	const headings = Array.from(containerEl.querySelectorAll(".setting-item-heading, .html-frame-settings-section > summary"));
+	const headings = Array.from(containerEl.querySelectorAll(".setting-item-heading"));
 	expect(headings.map((heading) => heading.textContent)).toEqual([
 		t("settings.general"), t("settings.cardSize"), t("settings.appearance"), t("settings.rendering"), t("settings.advanced"),
 	]);
@@ -80,6 +81,7 @@ it("设置按用途分组，进阶只放低频设置", () => {
 	expect(rendering.querySelector(`[aria-label="${t("settings.allowHtmlScripts.name")}"]`)).not.toBeNull();
 	expect(rendering.querySelector(`[aria-label="${t("settings.lazyMount.name")}"]`)).not.toBeNull();
 	expect(rendering.querySelector(`[aria-label="${t("settings.autoHideToolbar.name")}"]`)).not.toBeNull();
+	expect(advanced.querySelector(`[aria-label="${t("settings.maxFileSize.name")}"]`)).not.toBeNull();
 	expect(advanced.querySelector(`[aria-label="${t("settings.debug.name")}"]`)).not.toBeNull();
 	expect(advanced.querySelector("button")?.textContent).toBe(t("agentSkill.open"));
 });
@@ -124,6 +126,7 @@ describe("设置页：预设与已有自定义值", () => {
 		change(appearance, "borderless");
 		expect(subgroup.hidden).toBe(true);
 		change(appearance, "custom");
+		expect(subgroup.hidden).toBe(false);
 		expect(subgroup.querySelectorAll(".setting-item")).toHaveLength(customRowCount);
 	});
 
@@ -208,7 +211,7 @@ describe("设置页：预设与已有自定义值", () => {
 		expect(settings.appearanceMode).toBe("borderless");
 		expect(settings.appearance).toMatchObject({ radius: "16px", background: "#990000" });
 
-		tab.display();
+		tab.update();
 		const reopened = select(containerEl, "settings.appearance.name");
 		expect(reopened.value).toBe("borderless");
 		change(reopened, "custom");
@@ -217,10 +220,9 @@ describe("设置页：预设与已有自定义值", () => {
 		expect(restoredPreview.style.background).toBe("rgb(153, 0, 0)");
 	});
 
-	it("进阶默认折叠，文件大小按 MB 编辑并保存为字节", () => {
+	it("文件大小按 MB 编辑并保存为字节，可切回不限制", () => {
 		const { containerEl, settings } = makeTab({ maxFileSize: 1_048_576 });
-		const advanced = containerEl.querySelector<HTMLDetailsElement>("details.html-frame-settings-section")!;
-		expect(advanced.open).toBe(false);
+		const advanced = containerEl.querySelectorAll<HTMLElement>(".setting-item-heading")[4].parentElement!;
 		const limit = select(advanced, "settings.maxFileSize.name");
 		const input = advanced.querySelector<HTMLInputElement>('input[type="number"]')!;
 		expect(limit.value).toBe("limited");
