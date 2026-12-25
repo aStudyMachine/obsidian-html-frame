@@ -64,7 +64,7 @@
 
 **注意**：`fetch("app://…/a.css")` 是**能拿到内容的**（200 + `text/css`），图片也不受影响。所以唯一可行路径是「fetch 回来内联成 `<style>`」。
 
-**对策**：`buildFrameDocument` 里把所有 `<link rel=stylesheet>` fetch 回来塞进 `<style>`；`@import` 递归内联，`url()` 按样式表自身 URL 重写。
+**对策**：`buildFrameDocument` 里把所有 `<link rel=stylesheet>` fetch 回来塞进 `<style>`；`@import` 递归内联（按当前导入链祖先链判环而非全局 URL 去重，条件从右往左包裹使 `layer` 最外），`url()` 按样式表自身 URL 重写并跳过 CSS 注释与字符串，替换按扫描区间 `slice` 拼接而非 `String.replace(raw, css)`。契约见 [ADR-0012](adr/0012-inline-stylesheets.md)。
 
 ### 1.8 `contentDocument` 在 `allow-same-origin` 下可访问，但测高要小心容器高度
 
@@ -182,6 +182,14 @@
 
 **对策**：先用 `npm run probe` 打出整条盒模型链，看清每层给了多少再动手。压掉卡片上边距时注意 `margin: 0.5em 0` 是简写、同时管上下，要拆成 `margin: 0 0 0.5em` 才能只动顶部。工具条收窄后，`viewer.e2e.mjs` 里靠「上方留白中点」做坐标点击的用例会落到工具条上，改取下方那条；并补一条断言钉住「图标距卡片顶 ≤ 1px」。[留白定位](../README.zh-CN.md#留白与边距定位)
 
+### 1.19 阅读视图游离卡片只删索引会漏停脚本，重挂不重跑 postProcess
+
+**现象**：阅读视图卡片随虚拟滚动 section 暂时脱离 DOM 后触发 `file-open`，旧 iframe 的脚本继续跑；销毁游离卡片后若直接把原 `.internal-embed` 放回去，重挂 section 时又留白不建卡。
+
+**根因**：虚拟滚动摘下 section 时保留 `rendered = true` 与内部 DOM，重新挂回不会重跑 Markdown postprocessor；插件卸载/禁用时 `Component.unload` 先注销 postprocessor（触发 `rerender(true)`，异步从缓存 HTML 重建 section），最后才跑 `onunload()`。只从 `cards` 索引删掉游离卡而不 `destroy()`，还会让它脱离 `invalidateScripts` 的遍历范围。
+
+**对策**：`pruneDetachedCards` 对所有 `!card.el.isConnected` 卡片统一 `destroy()` 再移出索引；阅读视图在接管处包装 `card.destroy` 原位还原干净的 `.internal-embed` 占位，并用 `WeakMap` 存上下文 + 共享 `MutationObserver` 在占位重新挂载时重新接管（`onunload` 先 `teardownReadingView()` 停掉 Observer，再销毁卡片）。实时预览普通 `destroy()` 保留 host，卸载由 `teardownLivePreview` 统一清理守卫类、隐藏类与 host 内容。细节见 [ADR-0007](adr/0007-dual-render-paths.md#游离卡片销毁与卸载还原)，回归见 [生命周期单测](../tests/live/lifecycle.test.ts) 与 [阅读视图 E2E](../tests/e2e/cases/reading-view.e2e.mjs)。
+
 ## 2. 插件自身实现
 
 ### 2.1 降级卡片写死的样式必须能还原
@@ -222,7 +230,7 @@
 
 **根因**：卡片的 `deps.path` 是笔记里写的引用串（常常是裸文件名 `a.html`），vault 事件给的是 `assets/a.html`。
 
-**对策**：卡片记下 `resolvedPath`（`load()` 里存 `file.path`），`matches(path)` 三种语义都认：全路径相等、原始引用串相等、引用是裸名时按 basename 忽略大小写比。
+**对策**：卡片记下 `resolvedPath`（`load()` 里存 `file.path`），`matches(path)` 三种语义都认：全路径相等、原始引用串相等、引用是裸名时按 basename 忽略大小写比。带 `#` / `?` 子路径的引用在 `parseEmbedRef` 里拆成 `EmbedRef.path`（纯路径，供查找、`matches`、复制路径与卡片属性）和 `EmbedRef.rawPath`（含子路径的完整引用串，只供尺寸写回 `locate` 比对），不要把两者混用。
 
 ### 2.6 跟随 Obsidian 语言用 `getLanguage()`
 

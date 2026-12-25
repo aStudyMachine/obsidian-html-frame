@@ -1,7 +1,7 @@
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import { editorInfoField, editorLivePreviewField } from "obsidian";
 import type HtmlFramePlugin from "../main";
-import { GUARD_CLASS, scanLivePreview } from "./postprocessor";
+import { GUARD_CLASS, scanLivePreview, teardownLivePreview } from "./postprocessor";
 import { liveSizeSaver } from "./card-size-source";
 
 /**
@@ -33,6 +33,7 @@ export function createLivePreviewExtension(plugin: HtmlFramePlugin) {
 				this.view.contentDOM.removeEventListener("click", this.blockWidgetClick, true);
 				this.observer?.disconnect();
 				this.observer = null;
+				teardownLivePreview(this.view.contentDOM);
 			}
 
 			private readonly blockWidgetClick = (event: MouseEvent): void => {

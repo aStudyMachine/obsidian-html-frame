@@ -83,7 +83,7 @@ await writeFile(
 	"utf8",
 );
 
-// 循环引用：a → b → a，深度上限抓不住，只能靠 visited 集合
+// 循环引用：a → b → a，深度上限抓不住，靠当前导入链的祖先链判环拦住
 await writeFile(
 	path.join(vault, "assets", "external", "cycle-a.css"),
 	`@import "./cycle-b.css";

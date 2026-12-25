@@ -1,3 +1,4 @@
+import type { MarkdownSectionInformation } from "obsidian";
 import type HtmlFramePlugin from "../main";
 import { isHtmlPath, parseEmbedRef, type EmbedRef } from "../parse/embed-ref";
 import type { HtmlFrameCard } from "../render/card";
@@ -11,19 +12,104 @@ export const GUARD_CLASS = "html-frame-guarded";
 export const HIDDEN_CLASS = "html-frame-native-hidden";
 
 const PROCESSED_ATTR = "data-html-frame-processed";
+const RESTORE_ATTR = "data-html-frame-restore";
 const liveCards = new WeakMap<HTMLElement, { card: HtmlFrameCard; ref: EmbedRef; sourcePath: string }>();
 
+interface RestoreContext {
+	sourcePath: string;
+	getSection: () => MarkdownSectionInformation | null;
+	locateSize?: LocateCardSize;
+}
+
+// 占位节点只放进 `WeakMap`：section 被 Obsidian 丢弃后，占位与上下文都能被 GC，不强引用整棵子树。
+const restoreContexts = new WeakMap<HTMLElement, RestoreContext>();
+let restorePlugin: HtmlFramePlugin | null = null;
+let restoreObserver: MutationObserver | null = null;
+
+/** 卸载时先停掉阅读视图的重挂监听；须在销毁卡片之前调用。 */
+export function teardownReadingView(): void {
+	restorePlugin = null;
+	restoreObserver?.disconnect();
+	restoreObserver = null;
+	for (const el of document.querySelectorAll(`[${RESTORE_ATTR}]`)) {
+		el.removeAttribute(RESTORE_ATTR);
+	}
+}
+
+function ensureRestoreObserver(plugin: HtmlFramePlugin): void {
+	if (restoreObserver) return;
+	const doc = document;
+	const win = doc.defaultView ?? window;
+	const MO = (win as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+	if (typeof MO !== "function") return;
+	restoreObserver = new MO(() => {
+		if (restorePlugin !== plugin || !plugin.shouldRender()) return;
+		for (const placeholder of Array.from(document.querySelectorAll<HTMLElement>(`[${RESTORE_ATTR}]`))) {
+			if (!placeholder.isConnected) continue;
+			const context = restoreContexts.get(placeholder);
+			placeholder.removeAttribute(RESTORE_ATTR);
+			restoreContexts.delete(placeholder);
+			if (!context) continue;
+			takeOverReadingEmbed(plugin, placeholder, context.sourcePath, context.getSection, context.locateSize);
+		}
+	});
+	restoreObserver.observe(doc, { childList: true, subtree: true });
+}
+
 /**
- * 阅读视图：接住 `.internal-embed` 里指向 html 的元素。
+ * 接管阅读视图里的一个 HTML 嵌入。
  *
- * 这里必须 `replaceWith`，而且必须**同步**替换：
- * `MarkdownRenderer.postProcess` 跑完所有后处理器后会同步 `findAll(".internal-embed:not(.is-loaded)")`
- * 再 `Sa.load` 一遍。先 await 再替换的话，Obsidian 已经往原元素里塞了自己的嵌入卡片，
+ * 包装 `card.destroy`：若卡片仍挂在父容器里（未被 `rerender(true)` 清空），先原位放回干净的原嵌入占位再销毁。
+ * 这样游离卡片被 prune 销毁时既停掉脚本与监听，又不会在虚拟滚动重挂后留白。
+ */
+function takeOverReadingEmbed(
+	plugin: HtmlFramePlugin,
+	embed: HTMLElement,
+	sourcePath: string,
+	getSection: () => MarkdownSectionInformation | null,
+	locateSize?: LocateCardSize,
+): void {
+	if (embed.hasAttribute(PROCESSED_ATTR) || !plugin.shouldRender()) return;
+	const ref = parseEmbedRef(embed);
+	if (!ref || !isHtmlPath(ref.path)) return;
+
+	embed.setAttribute(PROCESSED_ATTR, "1");
+	const card = plugin.createCard(ref, sourcePath, locateSize);
+	const destroyCard = card.destroy.bind(card);
+	let destroyed = false;
+	card.destroy = () => {
+		if (destroyed) return;
+		destroyed = true;
+		if (card.el.parentNode) {
+			const placeholder = embed.cloneNode(false) as HTMLElement;
+			placeholder.removeAttribute(PROCESSED_ATTR);
+			placeholder.classList.remove("is-loaded");
+			card.el.replaceWith(placeholder);
+			if (restorePlugin === plugin) {
+				placeholder.setAttribute(RESTORE_ATTR, "1");
+				restoreContexts.set(placeholder, { sourcePath, getSection, locateSize });
+				ensureRestoreObserver(plugin);
+			}
+		}
+		destroyCard();
+	};
+
+	embed.replaceWith(card.el);
+	card.start();
+}
+
+/**
+ * 阅读视图：接住 .internal-embed 里指向 html 的元素。
+ *
+ * 这里必须 replaceWith，而且必须**同步**替换：
+ * MarkdownRenderer.postProcess 跑完所有后处理器后会同步 findAll(".internal-embed:not(.is-loaded)")
+ * 再 load 一遍。先 await 再替换的话，Obsidian 已经往原元素里塞了自己的嵌入卡片，
  * 白跑一次还会闪一下。
  *
- * 也不能只隐藏：隐藏后仍然命中 `.internal-embed:not(.is-loaded)`，同样会被再塞一个 file-embed。
+ * 也不能只隐藏：隐藏后仍然命中 .internal-embed:not(.is-loaded)，同样会被再塞一个 file-embed。
  */
 export function registerReadingView(plugin: HtmlFramePlugin): void {
+	restorePlugin = plugin;
 	plugin.registerMarkdownPostProcessor((element, ctx) => {
 		if (!plugin.shouldRender()) return;
 		const embeds: { embed: HTMLElement; ref: EmbedRef }[] = [];
@@ -37,26 +123,23 @@ export function registerReadingView(plugin: HtmlFramePlugin): void {
 		}
 		if (!embeds.length) return;
 		const getSection = () => ctx.getSectionInfo(element);
-		const locations = getSection() && readingSizeLocators(plugin.app, ctx.sourcePath, getSection, embeds.map(({ embed, ref }) => ({
+		const locations = getSection() && readingSizeLocators(plugin.app, ctx.sourcePath, getSection, embeds.map(({ ref, embed }) => ({
 			ref,
 			inTable: embed.closest("table") !== null,
 		})));
-		embeds.forEach(({ embed, ref }, index) => {
-			embed.setAttribute(PROCESSED_ATTR, "1");
-			const card = plugin.createCard(ref, ctx.sourcePath, locations?.[index]);
-			embed.replaceWith(card.el);
-			card.start();
+		embeds.forEach(({ embed }, index) => {
+			takeOverReadingEmbed(plugin, embed, ctx.sourcePath, getSection, locations?.[index]);
 		});
 	});
 }
 
 /**
- * 实时预览：`.internal-embed` 是 CodeMirror widget 的**根 DOM**，不能换掉。
+ * 实时预览：.internal-embed 是 CodeMirror widget 的**根 DOM**，不能换掉。
  *
  * asar 取证（Hx.initDOM / toDOM / resizeWidget）：
- *  - `initDOM` 返回的 containerEl 就是 widget 交给 CodeMirror 的 DOM
- *  - `resizeWidget` 拿 ResizeObserver 观察的也是这个元素
- *  - `estimatedHeight` 是 100
+ *  - initDOM 返回的 containerEl 就是 widget 交给 CodeMirror 的 DOM
+ *  - resizeWidget 拿 ResizeObserver 观察的也是这个元素
+ *  - estimatedHeight 是 100
  * 摘掉它 → CM 量不到高度，按 100px 记账，我们的卡片会压到后面的正文上；
  * ResizeObserver 观察游离节点再也收不到回调，测高全废。
  *
@@ -89,7 +172,7 @@ export function scanLivePreview(
 			continue;
 		}
 
-		if (existing && existing.ref.path === ref.path && existing.sourcePath === sourcePath && embed.contains(existing.card.el)) {
+		if (existing && existing.ref.rawPath === ref.rawPath && existing.sourcePath === sourcePath && embed.contains(existing.card.el)) {
 			existing.card.setSize(ref.size);
 			Object.assign(existing.ref, ref);
 		} else {
@@ -118,5 +201,25 @@ export function hideNativeChildren(widget: HTMLElement): void {
 		if (!child.classList.contains(HOST_CLASS) && !child.classList.contains(HIDDEN_CLASS)) {
 			child.addClass(HIDDEN_CLASS);
 		}
+	}
+}
+
+/**
+ * 卸载时销毁实时预览卡片并松开 widget 上的守卫类与隐藏类，让原生子节点恢复显示。
+ * 保留空 host 元素：重载插件时 `scanLivePreview` 会复用它并填入新卡片。
+ */
+export function teardownLivePreview(root: Document | HTMLElement): void {
+	for (const widget of root.querySelectorAll<HTMLElement>(`.internal-embed.${GUARD_CLASS}`)) {
+		const existing = liveCards.get(widget);
+		if (existing) {
+			liveCards.delete(widget);
+			existing.card.destroy();
+		}
+		for (const host of widget.querySelectorAll<HTMLElement>(`:scope > .${HOST_CLASS}`)) {
+			for (const frame of host.querySelectorAll("iframe")) frame.setAttribute("srcdoc", "");
+			host.replaceChildren();
+		}
+		widget.removeClass(GUARD_CLASS);
+		for (const child of widget.children) child.removeClass(HIDDEN_CLASS);
 	}
 }

@@ -43,6 +43,8 @@ To try the report shown above, copy [report.html](docs/examples/report.html) int
 | `800x600` | 800px | 600px |
 | `width: 100%; height: 700px` | 100% | 700px |
 
+Subpaths after `#` or `?` (such as `![[report.html#top]]`) are stripped when resolving files, matching vault events, and copying the path. The subpath stays in the embed source for size write-back, but the card does not scroll to that anchor automatically.
+
 CSS-style sizes may specify either dimension. The supported units are `px`, `%`, `em`, `rem`, `vh`, `vw`, `ch`, and `pt`. Bare numbers mean pixels. The visible card height remains capped by the plugin setting. Escape the pipe as `\|` inside a Markdown table cell.
 
 The toolbar is visible above the card by default. Choose **Adjust size** to set width and height for that embed, or reset its overrides. Saving updates the embed in the note. A width percentage refers to the card's container. A height percentage refers to the window height. If the resize action is unavailable in a Live Preview table or callout, try Reading view. You can always edit the embed syntax directly.
@@ -66,7 +68,7 @@ Card sizes are under **Card size**, and card styling is under **Card appearance*
 
 ## Compatibility and network access
 
-- Supported embeds are local HTML file links such as `![[report.html]]`. Inline HTML and remote page URLs are outside this scope.
+- Supported embeds are local HTML file links such as `![[report.html]]` (with optional `#...` or `?...` suffixes, which are stripped for file lookup). Inline HTML and remote page URLs are outside this scope.
 - JavaScript is off by default. When a card or expanded viewer detects JavaScript, choose **Enable for this file** to run the current version of a file you trust. Turning off **Allow HTML scripts** under **Rendering & interactions** stops running scripts and clears approvals. Editing an approved HTML file requires approval for the new version.
 - Approved pages run in an isolated iframe. Cards use their specified height or the vault's height limit. For pages that need browser storage, form submissions, or other APIs restricted by the sandbox, use **Open in browser**.
 - Ordinary links open externally; in-page anchors (`#...`) and links to the current HTML file (`file.html#...`) scroll inside the card. Scripts that insert anchors at runtime are not rewritten automatically; call `scrollIntoView()` or target `about:srcdoc#...`. When printing or exporting to PDF, the card displays a placeholder.

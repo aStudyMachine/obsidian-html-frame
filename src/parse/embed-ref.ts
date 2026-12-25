@@ -15,8 +15,12 @@ export interface SizeIntent {
 }
 
 export interface EmbedRef {
-	/** 库内相对路径，未归一化。 */
+	/** 纯库内路径（已去掉 `#锚点` / `?查询` 子路径），未归一化。 */
 	path: string;
+	/** 管道切分后的完整引用路径（保留 `#` / `?` 子路径），用于尺寸写回定位。 */
+	rawPath: string;
+	/** 从 `#` 或 `?` 开始的子路径；没有则为空串。 */
+	subpath: string;
 	/** 原始 alt / 管道后整段，可能为空串。 */
 	sizeToken: string;
 	/** 从 sizeToken 解析出的尺寸意图。 */
@@ -25,9 +29,19 @@ export interface EmbedRef {
 
 const HTML_EXT = /\.html?$/i;
 
+/** 按最早出现的 `#` 或 `?` 拆出纯路径与子路径。 */
+export function splitSubpath(raw: string): { path: string; subpath: string } {
+	const trimmed = raw.trim();
+	const hash = trimmed.indexOf("#");
+	const query = trimmed.indexOf("?");
+	const at = hash >= 0 && query >= 0 ? Math.min(hash, query) : Math.max(hash, query);
+	if (at < 0) return { path: trimmed, subpath: "" };
+	return { path: trimmed.slice(0, at).trim(), subpath: trimmed.slice(at) };
+}
+
 /** 判断路径是否指向 html 文件。忽略查询串与锚点（`a.html#top` 也是）。 */
 export function isHtmlPath(path: string): boolean {
-	const clean = path.trim().replace(/[?#].*$/, "");
+	const clean = splitSubpath(path).path;
 	return HTML_EXT.test(clean);
 }
 
@@ -140,17 +154,18 @@ export function parseEmbedRef(element: HTMLElement): EmbedRef | null {
 	const rawSrc = (element.getAttribute("src") ?? "").trim();
 	if (!rawSrc) return null;
 
-	let path = rawSrc;
+	let rawPath = rawSrc;
 	let sizeToken = (element.getAttribute("alt") ?? "").trim();
 
 	// 兜底：src 里自带管道（例如某些解析路径会把 alt 拼进 src）
 	const pipeAt = rawSrc.indexOf("|");
 	if (pipeAt >= 0) {
-		path = rawSrc.slice(0, pipeAt).trim();
+		rawPath = rawSrc.slice(0, pipeAt).trim();
 		const fromSrc = rawSrc.slice(pipeAt + 1).trim();
 		if (!sizeToken) sizeToken = fromSrc;
 	}
 
+	const { path, subpath } = splitSubpath(rawPath);
 	if (!path) return null;
 
 	let size = parseSizeToken(sizeToken);
@@ -172,6 +187,8 @@ export function parseEmbedRef(element: HTMLElement): EmbedRef | null {
 
 	return {
 		path,
+		rawPath,
+		subpath,
 		sizeToken,
 		size,
 	};

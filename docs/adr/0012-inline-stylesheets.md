@@ -27,12 +27,19 @@ Content Security Policy directive: "style-src 'unsafe-inline' 'self' https://fon
 1. 用 `DOMParser` 解析 HTML；检测是否含可执行脚本（供脚本授权提示），补全缺失的 `head` / `body`
 2. 归一化文档声明的字符集（`<meta charset>` 与 `Content-Type` 改为 `utf-8`）——字节已按嗅探结果解码，不归一化会被浏览器二次乱码，见 [ADR-0013](0013-encoding-sniffing.md)
 3. 移除 `<meta http-equiv="refresh">`；移除作者原有 `<base>` 后注入唯一 `<base href="<getResourcePath(file)>">`
-4. 对每个 `<link rel~="stylesheet">`：`fetch(href 按 base 解析后的绝对 URL)` → 取文本 → 递归展开其中的 `@import`（深度上限 8，已访问 URL 去重）→ 用该 CSS 文件自身的绝对 URL 重写相对 `url(...)` → 生成 `<style>` 替换原 `<link>`
+4. 对每个 `<link rel~="stylesheet">`：`fetch(href 按 base 解析后的绝对 URL)` → 取文本 → 递归展开其中的 `@import`（深度上限 8，按**当前导入链祖先链**判环：只拦祖先链上的循环引用，菱形依赖与不同条件重复引用各自独立展开）→ 用该 CSS 文件自身的绝对 URL 重写相对 `url(...)` → 生成 `<style>` 替换原 `<link>`
 5. 对每个 `<style>`：同样展开 `@import`，相对 `url()` 按 HTML 的 base 重写
 6. 单个资源拉取失败时静默保留原标签（反正也不生效），不阻断卡片渲染；通过 `onError` 交给调试日志
 7. 改写页内锚点、加固链接（规则与顺序见 [ADR-0019](0019-srcdoc-base-and-anchors.md)），保留原文档 doctype 后序列化
 
 注入 `<base>` 与链接加固的理由、页内锚点处理已移至 [ADR-0019](0019-srcdoc-base-and-anchors.md)。
+
+### `@import` 与 `url()` 的处理细节
+
+- **独立祖先链**：每个 `<link>` 以自身 URL 作为初始祖先链（拦自引用），每个 `<style>` 从空祖先链开始，多个标签之间不共享去重集合。
+- **条件嵌套顺序**：`@import "x.css" layer(a) supports(display: grid) screen;` 按 CSS 语义包成 `@layer a { @supports (display: grid) { @media screen { … } } }`（`layer` 最外、`supports` 居中、`media` 最内）。
+- **扫描区间而非裸正则替换**：单次扫描区分代码、注释、字符串、`url()` 区间；`@import` 只识别代码区的语句（语句前非空白字符为开头/`;`/`{`/`}`），展开时按 `[start, end)` 切片拼接，不用 `String.replace(raw, css)`（避免重复 `@import` 错位与 `$&`/`$'` 等替换模式被二次解释）。
+- **`url()` 重写范围**：只重写 `url()` 区间里的相对地址，跳过 CSS 注释与 `content: "url(...)"` 等普通字符串，保留 `url(#id)`、`data:`、`blob:`、`https?:`、`app:`、`file:`、`//`、`/` 前缀。
 
 ## 为什么 `url()` 要按 CSS 自身 URL 重写
 

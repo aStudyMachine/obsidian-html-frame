@@ -5,7 +5,7 @@ import { applyCardAppearance } from "./appearance";
 import { buildFrameDocument, FRAME_SANDBOX } from "./iframe";
 import { identifyScriptRevision, isScriptApproved, SCRIPT_FRAME_SANDBOX, showScriptPrompt, type RenderedDocument, type ScriptRevision } from "./script-permission";
 import { clampHeight, resolveLengthToPx } from "./measure";
-import type { SizeIntent } from "../parse/embed-ref";
+import { splitSubpath, type SizeIntent } from "../parse/embed-ref";
 import { resolveEmbedFile } from "../io/resolve-file";
 import { readHtmlFile, type ReadResult } from "../io/read-html";
 
@@ -75,14 +75,15 @@ export class HtmlFrameCard {
 	}
 
 	constructor(deps: CardDeps) {
-		this.deps = deps;
+		// 防御直接传入带 `#` / `?` 的 path：卡片属性、文件名、matches、复制路径一律用纯路径。
+		this.deps = { ...deps, path: splitSubpath(deps.path).path };
 
 		this.el = createDiv(CARD_CLASS);
-		this.el.setAttribute(CARD_PATH_ATTR, deps.path);
+		this.el.setAttribute(CARD_PATH_ATTR, this.deps.path);
 		this.el.setAttribute("role", "group");
 
 		const toolbarEl = this.el.createDiv({ cls: "html-frame-toolbar" });
-		toolbarEl.createDiv({ cls: "html-frame-filename", text: deps.path });
+		toolbarEl.createDiv({ cls: "html-frame-filename", text: this.deps.path });
 		const actionsEl = toolbarEl.createDiv({ cls: "html-frame-actions" });
 
 		this.buildActions(actionsEl);

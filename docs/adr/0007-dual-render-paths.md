@@ -83,15 +83,22 @@ containerEl.addEventListener("click", (n) => app.workspace.getLeaf(X.isModEvent(
 
 阅读视图不需要这条 —— 那个 `.internal-embed` 已被 `replaceWith` 掉，监听随之消失。
 
-### 实时预览复用 widget 时清理旧卡片
+### 游离卡片销毁与卸载还原
 
-CodeMirror 可暂时把 widget 移出页面，随后重新挂回同一 DOM。若此时触发 `file-open`，插件须先销毁脱离页面的实时预览卡片，再从刷新索引移除。只删除索引会导致卸载插件时遗漏旧卡片。插件重载后扫描同一个 widget 时，应清空残留 iframe，再用新卡片替换 host 的内容。
+CodeMirror 可暂时把 widget 移出页面再挂回同一 DOM；阅读视图虚拟滚动也会暂时摘下 section，重新挂回时保留 `rendered = true` 与内部 DOM，不重跑 postprocessor。若此时触发 `file-open`，`pruneDetachedCards` 对所有 `!card.el.isConnected` 的卡片一律调用 `card.destroy()`（断开 `ResizeObserver`、置空 iframe `srcdoc`、停掉脚本）并从索引移除；只删索引会让旧 iframe 在脱离索引后无法被 `invalidateScripts` 停掉。
 
-排查双渲染时先核对活动视图中的嵌入和 host 数量。若单个 host 内有两张卡片，且只有后一张在插件索引中，检查插件卸载和 widget 复用。 [实时预览 E2E](../../tests/e2e/cases/live-preview.e2e.mjs) 覆盖 widget 脱离期间触发 `file-open` 后重新挂载、重新挂载后的插件重载，以及新版复用仍含旧卡片的 host。
+两条路径在销毁与卸载时的 DOM 处理不同：
+
+- **实时预览**：普通 `card.destroy()` 只移除卡片自身，不能拆掉外层 host（`scanLivePreview` 复用 host 时会先 `existing.card.destroy()` 再 `host.replaceChildren(card.el)`）。插件卸载（`onunload`）或编辑器扩展销毁（`view-plugin` `destroy()`）时调用 `teardownLivePreview`，销毁 `liveCards` 中的卡片、清空 host 内 iframe、移除 `GUARD_CLASS` 与子节点的 `HIDDEN_CLASS`，让原生子节点恢复显示。插件重载后扫描同一个 widget 时复用空 host，并先清空残留 iframe `srcdoc`。
+- **阅读视图**：接管时包装 `card.destroy`，在原父容器仍存在时把卡片原位替换回浅克隆的干净 `.internal-embed`（去掉 `data-html-frame-processed` 与 `is-loaded`），再执行原 `destroy`。这样游离卡片销毁后不会留白；占位通过 `WeakMap` 记录上下文并打上还原标记，由共享的单个 `MutationObserver` 在占位重新 `isConnected` 时重新接管建卡。被 `rerender(true)` `empty()` 丢弃的 section 里的占位不再 `isConnected`，Observer 跳过它们，上下文随 `WeakMap` 自动回收。
+
+卸载顺序（asar 时序）：`Component.unload` 先卸载子组件并注销事件（注销 postprocessor 触发 `post-processor-change` → `rerender(true)`，异步从缓存 HTML 重建阅读视图 DOM），最后才执行插件 `onunload()`。因此 `onunload()` 先调用 `teardownReadingView()`（断开重挂 Observer、去掉占位还原标记，阻止卸载过程中重建卡片）和 `teardownLivePreview(document)`，再遍历 `this.cards` 逐个 `card.destroy()` 并清空索引。重载插件后由重新注册的 postprocessor 与 `scanLivePreview` 正常建卡。
+
+排查双渲染时先核对活动视图中的嵌入和 host 数量。若单个 host 内有两张卡片，且只有后一张在插件索引中，检查插件卸载和 widget 复用。[实时预览 E2E](../../tests/e2e/cases/live-preview.e2e.mjs) 覆盖 widget 脱离期间触发 `file-open` 后重新挂载、重新挂载后的插件重载，以及新版复用仍含旧卡片的 host；[阅读视图 E2E](../../tests/e2e/cases/reading-view.e2e.mjs) 覆盖子路径嵌入、阅读视图禁用/启用插件还原，以及阅读视图 section 暂时脱钩触发 `file-open` 后重挂恢复。
 
 ### 单卡片尺寸写回
 
-- 尺寸存放在宿主笔记中的单次 Wiki 嵌入引用。相同路径和尺寸的引用可以出现在同一行，定位时需要核对具体的源码范围。
+- 尺寸存放在宿主笔记中的单次 Wiki 嵌入引用。相同路径和尺寸的引用可以出现在同一行，定位时需要核对具体的源码范围。带 `#` / `?` 子路径的引用按完整引用路径（`EmbedRef.rawPath`）与 `readWikiEmbed().path` 比对，写回时保留 `#锚点` 不丢。
 - 阅读视图在点击时调用 `getSectionInfo`，取得段落范围和笔记快照。在该范围内核对元数据索引与渲染卡片的数量和顺序，并逐项比对源码 token。Obsidian 复用段落 DOM 时，卡片挂载时的范围可能已经过期。
 - 实时预览用当前 CodeMirror 实例的 `editorInfoField` 与 widget 位置定位。每个分屏绑定各自的笔记和编辑器。表格或标注框中的嵌套渲染器可能拿不到段落范围，或只拿到外层 widget 位置，因此这些卡片可能没有「调整尺寸」入口。阅读视图的脚注可能重排或报告合成段落范围，无法完整匹配时提示用户直接编辑语法。
 - 保存前核对笔记快照，对已变化的内容拒绝写回。实时预览和带有同文件编辑器的阅读视图通过编辑器事务写回，支持撤销。其余阅读视图通过 `Vault.process` 在写入时核对内容，并保留磁盘的 CRLF 换行。表格单元格中的 Wiki 尺寸分隔符使用 `\|`。

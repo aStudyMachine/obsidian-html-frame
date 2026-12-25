@@ -262,6 +262,11 @@ export class Setting {
 	}
 }
 
+export class MarkdownView {}
+
+export const editorInfoField = {};
+export const editorLivePreviewField = {};
+
 export function getLanguage(): string {
 	return "en";
 }

@@ -165,4 +165,67 @@ export async function run(context) {
 		throw new Error(`100vh 布局被压成 ${viewportHeight}px（应换参考高度再测，不该退到最小高度）`);
 	}
 
+	// 8. 带 # 子路径的嵌入：文件能查到，卡片 data-html-frame-path / 文件名 / iframe title 都是纯路径
+	await page.ev(`(async () => {
+		const existing = app.vault.getAbstractFileByPath('notes/e2e-subpath.md');
+		if (existing) await app.vault.delete(existing);
+		await app.vault.create('notes/e2e-subpath.md', '# 子路径\\n\\n![[assets/plain.html#top|400x300]]\\n');
+		return true;
+	})()`);
+	await openNote(page, "notes/e2e-subpath.md", "preview");
+	const subpathCard = await waitFor(() => page.ev(`(() => {
+		const card = (${CARD})[0];
+		const frame = card?.querySelector('iframe');
+		if (!card || !frame || !frame.getAttribute('srcdoc')) return null;
+		return {
+			path: card.getAttribute('data-html-frame-path'),
+			title: frame.getAttribute('title'),
+			filename: card.querySelector('.html-frame-filename')?.textContent,
+			state: card.getAttribute('data-html-frame-state'),
+		};
+	})()`), { timeout: 20000, label: "带 #top 嵌入生成卡片" });
+	if (subpathCard.path !== "assets/plain.html" || subpathCard.title !== "assets/plain.html"
+		|| subpathCard.filename !== "assets/plain.html" || subpathCard.state !== "ready") {
+		throw new Error(`# 子路径未从卡片路径剥离：${JSON.stringify(subpathCard)}`);
+	}
+
+	// 9. 阅读视图禁用插件：卡片销毁不残留；重新启用后恢复渲染
+	await openNote(page, "notes/plain.md", "preview");
+	await waitFor(() => page.ev(`!!(${CARD_IFRAME})[0]?.getAttribute('srcdoc')`), {
+		timeout: 20000, label: "插件重载前阅读视图卡片就绪",
+	});
+	await page.ev(`app.plugins.disablePlugin('html-frame')`);
+	await waitFor(() => page.ev(`(${CARD}).length === 0`), {
+		timeout: 10000, label: "禁用后阅读视图无残留卡片",
+	});
+	await page.ev(`app.plugins.enablePlugin('html-frame')`);
+	await waitFor(() => page.ev(`(${CARD_IFRAME}).filter((f) => !!f.getAttribute('srcdoc')).length > 0`), {
+		timeout: 20000, label: "重新启用后阅读视图恢复卡片",
+	});
+	const leftoverRestore = await page.ev(`document.querySelectorAll('[data-html-frame-restore]').length`);
+	if (leftoverRestore !== 0) throw new Error(`重载后残留 restore 占位标记：${leftoverRestore}`);
+
+	// 9b. 阅读视图 section 暂时脱离 DOM 触发 file-open：旧 iframe 停掉，重挂后自动恢复不留白
+	const detachResult = await page.ev(`(() => {
+		const card = (${CARD})[0];
+		const frame = card.querySelector('iframe');
+		const sizer = card.closest('.markdown-preview-sizer');
+		const section = sizer ? [...sizer.children].find((el) => el.contains(card)) : card.parentElement;
+		if (!section || !section.parentNode) return { ok: false };
+		const parent = section.parentNode;
+		const next = section.nextSibling;
+		section.remove();
+		app.workspace.trigger('file-open', app.workspace.getActiveFile());
+		const cleared = frame.getAttribute('srcdoc') === '';
+		const restoredPlaceholder = section.querySelector('.internal-embed[src]') !== null;
+		parent.insertBefore(section, next);
+		return { ok: true, cleared, restoredPlaceholder };
+	})()`);
+	if (!detachResult.ok || !detachResult.cleared || !detachResult.restoredPlaceholder) {
+		throw new Error(`阅读视图游离卡未销毁或未还原占位：${JSON.stringify(detachResult)}`);
+	}
+	await waitFor(() => page.ev(`!!(${CARD_IFRAME})[0]?.getAttribute('srcdoc')`), {
+		timeout: 20000, label: "阅读视图 section 重挂后恢复新卡片",
+	});
+
 }

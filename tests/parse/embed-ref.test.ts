@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { isHtmlPath, parseEmbedRef, parseSizeToken, readWikiEmbed, sanitizeLength, writeWikiEmbed } from "../../src/parse/embed-ref";
+import { isHtmlPath, parseEmbedRef, parseSizeToken, readWikiEmbed, sanitizeLength, splitSubpath, writeWikiEmbed } from "../../src/parse/embed-ref";
 
 describe("单卡片尺寸写回", () => {
 	it("保留路径、锚点和别名，只替换目标嵌入的尺寸字段", () => {
@@ -158,5 +158,40 @@ describe("parseEmbedRef", () => {
 		const el = embed("a.html", "");
 		el.setAttribute("width", "100%");
 		expect(parseEmbedRef(el)?.size.width).toBeUndefined();
+	});
+
+	it("# 锚点与 ? 查询串拆到 subpath，path 保持纯路径", () => {
+		const hashRef = parseEmbedRef(embed("folder/a.html#top", "a.html > top"));
+		expect(hashRef).toMatchObject({ path: "folder/a.html", rawPath: "folder/a.html#top", subpath: "#top" });
+		// Obsidian 自动生成的 alt "a.html > top" 不能解析成假尺寸
+		expect(hashRef?.size).toEqual({});
+
+		const queryRef = parseEmbedRef(embed("folder/a.html?foo=1&bar=2", "100"));
+		expect(queryRef).toMatchObject({ path: "folder/a.html", rawPath: "folder/a.html?foo=1&bar=2", subpath: "?foo=1&bar=2" });
+		expect(queryRef?.size.width).toBe("100px");
+	});
+
+	it("子路径 + 尺寸 token（#top|800x600）与 src 自带管道都能拆分", () => {
+		const pipeRef = parseEmbedRef(embed("a.html#top|800x600"));
+		expect(pipeRef).toMatchObject({ path: "a.html", rawPath: "a.html#top", subpath: "#top", sizeToken: "800x600" });
+		expect(pipeRef?.size).toEqual({ width: "800px", height: "600px" });
+
+		const mixedRef = parseEmbedRef(embed("a.html?x=1#top", "width: 50%"));
+		expect(mixedRef).toMatchObject({ path: "a.html", rawPath: "a.html?x=1#top", subpath: "?x=1#top" });
+		expect(mixedRef?.size.width).toBe("50%");
+	});
+
+	it("src 只有 #锚点 没有文件路径时返回 null", () => {
+		expect(parseEmbedRef(embed("#top"))).toBeNull();
+		expect(parseEmbedRef(embed("?x=1"))).toBeNull();
+	});
+});
+
+describe("splitSubpath", () => {
+	it("按最早出现的 # 或 ? 切分并 trim", () => {
+		expect(splitSubpath("  a/b.html#top  ")).toEqual({ path: "a/b.html", subpath: "#top" });
+		expect(splitSubpath("a.html?v=1#top")).toEqual({ path: "a.html", subpath: "?v=1#top" });
+		expect(splitSubpath("a.html#top?v=1")).toEqual({ path: "a.html", subpath: "#top?v=1" });
+		expect(splitSubpath("a.html")).toEqual({ path: "a.html", subpath: "" });
 	});
 });

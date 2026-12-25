@@ -15,7 +15,7 @@ const normalizeLines = (text: string): string => text.replace(/\r\n/g, "\n");
 function locate(text: string, from: number, ref: EmbedRef): EmbedLocation | null {
 	if (!Number.isInteger(from) || from < 0 || from >= text.length) return null;
 	const embed = readWikiEmbed(text.slice(from));
-	if (!embed || embed.path.trim() !== ref.path) return null;
+	if (!embed || embed.path.trim() !== ref.rawPath) return null;
 	const size = parseSizeToken(embed.token);
 	if (size.width !== ref.size.width || size.height !== ref.size.height) return null;
 	return { text, from, embed };

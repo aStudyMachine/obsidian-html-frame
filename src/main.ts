@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { createLivePreviewExtension } from "./live/view-plugin";
-import { HOST_CLASS, registerReadingView } from "./live/postprocessor";
+import { registerReadingView, teardownLivePreview, teardownReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
 import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, type HtmlFrameSettings } from "./settings";
 import { HtmlFrameCard } from "./render/card";
@@ -97,6 +97,8 @@ export default class HtmlFramePlugin extends Plugin {
 		this.viewers.clear();
 		for (const timer of this.modifyTimers.values()) window.clearTimeout(timer);
 		this.modifyTimers.clear();
+		teardownReadingView();
+		teardownLivePreview(document);
 		for (const cards of this.cards.values()) {
 			for (const card of cards) card.destroy();
 		}
@@ -306,8 +308,9 @@ export default class HtmlFramePlugin extends Plugin {
 		for (const [path, bucket] of this.cards) {
 			for (const card of bucket) {
 				if (card.el.isConnected) continue;
-				// CodeMirror 可能重新挂载脱离页面的 widget。丢掉索引前要卸载其中的卡片。
-				if (card.el.parentElement?.classList.contains(HOST_CLASS)) card.destroy();
+				// CodeMirror widget 或虚拟滚动 section 重新挂载时不会重跑 postProcess。
+				// 先销毁卡片停掉脚本与监听；阅读视图会在原占位重新挂载时自动接管回来。
+				card.destroy();
 				bucket.delete(card);
 			}
 			if (bucket.size === 0) this.cards.delete(path);

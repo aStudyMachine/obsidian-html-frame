@@ -61,9 +61,9 @@ describe("wrapInCondition", () => {
 		expect(wrapInCondition("a{}", "layer()")).toBe("@layer { a{} }");
 	});
 
-	it("多条件逐层包裹，最左在最外", () => {
+	it("多条件逐层包裹：layer 最外、supports 居中、media 最内", () => {
 		const out = wrapInCondition("a{}", "layer(base) supports(display: grid) screen");
-		expect(out).toBe("@media screen { @supports (display: grid) { @layer base { a{} } } }");
+		expect(out).toBe("@layer base { @supports (display: grid) { @media screen { a{} } } }");
 	});
 
 	it("空条件原样返回", () => {
@@ -85,7 +85,7 @@ describe("inlineImports", () => {
 		expect(out).toBe("@media print { b{color:blue} }");
 	});
 
-	it("循环引用不会无限展开（visited 拦住）", async () => {
+	it("循环引用不会无限展开（祖先链判环拦住）", async () => {
 		const fs = fakeFs({
 			"app://abc/vault/a.css": '@import "b.css"; .a{}',
 			"app://abc/vault/b.css": '@import "a.css"; .b{}',
@@ -151,5 +151,96 @@ describe("inlineStylesheets", () => {
 		await inlineStylesheets(doc, BASE, fetchText, (m) => errors.push(m));
 		expect(doc.querySelector("link")).not.toBe(null);
 		expect(errors.length).toBe(1);
+	});
+});
+
+
+describe("CSS 内联回归：判环、注释/字符串过滤与精确替换", () => {
+	it("菱形依赖允许两个分支各自展开共享依赖", async () => {
+		const fs = fakeFs({
+			"app://abc/vault/a.css": '@import "common.css"; .a{}',
+			"app://abc/vault/b.css": '@import "common.css"; .b{}',
+			"app://abc/vault/common.css": ".common{color:red}",
+		});
+		const out = await inlineImports('@import "a.css"; @import "b.css";', "app://abc/vault/main.css", fs.fetchText);
+		expect(out.match(/\.common\{/g)?.length).toBe(2);
+		expect(out).toContain(".a{}");
+		expect(out).toContain(".b{}");
+	});
+
+	it("同一 CSS 用不同 media 条件重复 @import 时两份都保留", async () => {
+		const fs = fakeFs({ "app://abc/vault/base.css": ".x{color:blue}" });
+		const out = await inlineImports(
+			'@import "base.css" screen; @import "base.css" print;',
+			"app://abc/vault/main.css",
+			fs.fetchText,
+		);
+		expect(out).toContain("@media screen { .x{color:blue} }");
+		expect(out).toContain("@media print { .x{color:blue} }");
+		expect(out.match(/\.x\{/g)?.length).toBe(2);
+	});
+
+	it("注释与字符串里的 @import、url() 不展开也不重写", async () => {
+		const css = '/* @import "a.css"; url(bg.png) */ .a::before { content: "@import \'x.css\'; url(bg.png)"; background: url(real.png); }';
+		const rewritten = rewriteUrls(css, BASE);
+		expect(rewritten).toBe(
+			'/* @import "a.css"; url(bg.png) */ .a::before { content: "@import \'x.css\'; url(bg.png)"; background: url("app://abc/vault/assets/real.png"); }',
+		);
+		const fs = fakeFs({ "app://abc/vault/assets/a.css": ".bad{}" });
+		const out = await inlineImports(rewritten, BASE, fs.fetchText);
+		expect(fs.fetchText).not.toHaveBeenCalled();
+		expect(out).toBe(rewritten);
+	});
+
+	it("重复相同的 @import 各自在原位置替换，不错位", async () => {
+		const fs = fakeFs({ "app://abc/vault/assets/a.css": ".dup{color:red}" });
+		const out = await inlineImports('@import "a.css"; .mid{} @import "a.css";', BASE, fs.fetchText);
+		expect(out).toBe(".dup{color:red} .mid{} .dup{color:red}");
+	});
+
+	it("导入内容含 $&、$'、$` 与 $$ 时原样保留，不被 replace 二次解释", async () => {
+		const special = '.dollar{content:"$& $\' $$ ' + "$`" + '";}';
+		const fs = fakeFs({ "app://abc/vault/assets/dollar.css": special });
+		const out = await inlineImports('@import "dollar.css";', BASE, fs.fetchText);
+		expect(out).toBe(special);
+	});
+
+	it("带括号与转义引号的引号 url() 正确重写，同时转义 </style> 防护仍生效", async () => {
+		const css = '.a{background:url("a)b.png");mask:url("c\\"d.png");src:url(a.css)}';
+		const out = rewriteUrls(css, "app://abc/vault/assets/main.css");
+		expect(out).toContain('url("' + new URL("a)b.png", "app://abc/vault/assets/main.css").href + '")');
+		expect(out).toContain('url("' + new URL('c"d.png', "app://abc/vault/assets/main.css").href + '")');
+	});
+});
+
+describe("inlineStylesheets 独立祖先链", () => {
+	function docFrom(html: string): Document {
+		return new DOMParser().parseFromString(html, "text/html");
+	}
+
+	it("两个 <link> 共享同一 @import 依赖时各自展开，单文件自引用仍被拦住", async () => {
+		const doc = docFrom('<html><head><link rel="stylesheet" href="a.css"><link rel="stylesheet" href="b.css"></head><body></body></html>');
+		const fs = fakeFs({
+			"app://abc/vault/assets/a.css": '@import "common.css"; .a{}',
+			"app://abc/vault/assets/b.css": '@import "common.css"; .b{}',
+			"app://abc/vault/assets/common.css": '.common{} @import "common.css";',
+		});
+		await inlineStylesheets(doc, BASE, fs.fetchText);
+		const styles = [...doc.querySelectorAll("style")].map((style) => style.textContent ?? "");
+		expect(styles.length).toBe(2);
+		expect(styles[0].match(/\.common\{\}/g)?.length).toBe(1);
+		expect(styles[1].match(/\.common\{\}/g)?.length).toBe(1);
+		expect(styles[0]).not.toContain("@import");
+		expect(styles[1]).not.toContain("@import");
+	});
+
+	it("<style> 与 <link> 引用同一依赖时互不吞掉", async () => {
+		const doc = docFrom('<html><head><link rel="stylesheet" href="a.css"><style>@import "a.css" print;</style></head><body></body></html>');
+		const fs = fakeFs({ "app://abc/vault/assets/a.css": ".shared{}" });
+		await inlineStylesheets(doc, BASE, fs.fetchText);
+		const styles = [...doc.querySelectorAll("style")].map((style) => style.textContent ?? "");
+		expect(styles.length).toBe(2);
+		expect(styles.some((text) => text.includes(".shared{}"))).toBe(true);
+		expect(styles.some((text) => text.includes("@media print") && text.includes(".shared{}"))).toBe(true);
 	});
 });

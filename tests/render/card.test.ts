@@ -475,6 +475,31 @@ describe("matches", () => {
 		// 同名但不同目录 → 不是同一张卡片
 		expect(card.matches("other/nested/a.html")).toBe(false);
 	});
+
+	it("引用带 # 或 ? 子路径时，卡片属性、文件名、matches 与复制路径只用纯路径", async () => {
+		const writeText = vi.fn(async () => undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+		const { card } = makeCard({ path: "assets/a.html#top" });
+		await flush(card);
+		expect(card.path).toBe("assets/a.html");
+		expect(card.el.getAttribute("data-html-frame-path")).toBe("assets/a.html");
+		expect(card.el.querySelector(".html-frame-filename")?.textContent).toBe("assets/a.html");
+		expect(card.el.querySelector("iframe")?.getAttribute("title")).toBe("assets/a.html");
+		expect(card.matches("assets/a.html")).toBe(true);
+		expect(card.matches("assets/a.html#top")).toBe(false);
+		expect(card.matches("other/a.html")).toBe(false);
+		expect(await card.copyPath()).toBe(true);
+		expect(writeText).toHaveBeenCalledWith("assets/a.html");
+		card.destroy();
+
+		const query = makeCard({ path: "assets/a.html?v=2" });
+		await flush(query.card);
+		expect(query.card.path).toBe("assets/a.html");
+		expect(query.card.matches("assets/a.html")).toBe(true);
+		expect(await query.card.copyPath()).toBe(true);
+		expect(writeText).toHaveBeenLastCalledWith("assets/a.html");
+	});
 });
 
 describe("平台能力分支：模拟非桌面宿主", () => {

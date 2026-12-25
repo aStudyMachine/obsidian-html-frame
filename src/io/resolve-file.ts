@@ -9,12 +9,14 @@ export interface ResolvedEmbed {
 /**
  * 把嵌入里写的路径解析成库内文件。
  *
- * 两条查法：先按笔记所在目录解析（相对路径是 Obsidian 的主流写法），
- * 再退回全库按路径查（支持从根写起的绝对路径）。
- * 不做「按文件名模糊匹配」—— 那会让 `![[a.html]]` 在多处同名时指向随机一个。
+ * 先剥掉 `#锚点` / `?查询` 子路径，再按三条顺序查：
+ * 1. 按笔记所在目录拼相对路径（相对路径是 Obsidian 的主流写法）；
+ * 2. 退回库根按路径查（支持从根写起的路径）；
+ * 3. 不含 `/` 的裸文件名在全库按文件名不区分大小写找唯一命中，
+ *    多处同名时返回 null，避免指向随机一个。
  */
 export function resolveEmbedFile(app: App, rawPath: string, sourcePath: string): ResolvedEmbed | null {
-	const path = rawPath.trim().replace(/^\.\//, "");
+	const path = rawPath.trim().replace(/[?#].*$/, "").replace(/^\.\//, "");
 	if (!path) return null;
 
 	const sourceDir = sourcePath.includes("/") ? sourcePath.slice(0, sourcePath.lastIndexOf("/")) : "";
