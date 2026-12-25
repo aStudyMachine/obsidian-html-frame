@@ -2,9 +2,9 @@
 
 ## 0.1.4
 
-- Support embed references with `#anchor` or `?query` suffixes.
-- Destroy detached cards and restore embed placeholders on cleanup, and clean Live Preview guard styles on unload.
-- Fix CSS inlining for nested conditions, duplicate `@import` rules, and comments or strings.
+- Support HTML embeds with `#anchor` or `?query` suffixes, and keep the suffix when adjusting card size.
+- Stop card scripts and listeners when cards leave the page, restore the original embed on disable or uninstall, and remove Live Preview leftovers on unload.
+- Apply external stylesheets in the right order, keep shared or repeated imports, and leave stylesheet-like text in comments and strings untouched.
 
 See the [bilingual release notes](docs/release-notes/0.1.4.md).
 
