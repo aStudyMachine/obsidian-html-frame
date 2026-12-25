@@ -32,8 +32,20 @@
 5. 由已授权脚本运行时动态插入的 `<a href="#x">` 不经过静态改写；脚本应直接调用 `scrollIntoView()` 或写 `about:srcdoc#x`。
 6. 根相对 `/...` 与协议相对 `//...` 跟随 base URL 的 `app://` 语义解析，不指向库根或 HTTPS；文档建议使用相对路径或完整 `https://` 地址。
 
+## 嵌入锚点的自动滚动
+
+嵌入语法里的 `#锚点`（如 `![[report.html#summary]]`）在解析文件路径时被剥掉，但锚点本身被保留下来。卡片和展开查看器在 iframe `load` 事件之后，按锚点在 iframe 文档内查找目标元素（`getElementById`，找不到时退回 `getElementsByName`），并调用 `scrollIntoView({ block: "start" })` 滚动到该位置。
+
+这与本页内锚点改写是两件事：
+
+- 改写（`#x` → `about:srcdoc#x`）解决**点击**页内链接时的跳转；
+- 自动滚动解决**打开卡片时**定位到笔记指定的章节。
+
+因此 `![[report.html#summary]]` 在页面加载完成后会自动滚动到 `summary` 章节；锚点不存在时静默保持原位置，不影响卡片渲染。
+
 ## 后果
 
 - `<base>` 是相对地址解析的唯一机制，不能为了绕开单个 URL 问题移除它；需要改 URL 行为时先列出它覆盖的路径矩阵。
 - URL 行为契约固定在 `tests/render/iframe.test.ts`（唯一 base、相对资源交给 base、锚点改写、外链加固、meta refresh 移除），真实浏览器行为由 `reading-view` 与 `embed-urls` E2E 验证。
 - 页内目录、`:target` 样式与静态 SVG fragment 引用正常工作；外部链接行为不变。
+- 嵌入语法里的 `#锚点` 在加载完成后自动滚动到对应章节；锚点找不到时静默保持原位置。

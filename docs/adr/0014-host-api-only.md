@@ -34,7 +34,7 @@ try {
 
 三个要点：先 `typeof` 判断再调用、整体 try/catch、失败返回 `null` 让调用方降级（这里是弹「外部打开不可用」而不是崩）。
 
-**守卫脚本**：`npm run guard`（`scripts/guard.mjs`）扫 `src/**/*.ts`，命中静态导入 `node:*` / `electron` / `fs` / `path` / `os` / `child_process` 就退出码 1；`window.require("electron")` 与 `w.require("electron")` 在允许列表里。`npm run check` = guard + build + test。
+**守卫脚本**：`npm run guard`（`scripts/guard.mjs`）扫 `src/**/*.ts`，命中静态导入 `node:*` / `electron` / `fs` / `path` / `os` / `child_process` 就退出码 1；`window.require("electron")` 与 `w.require("electron")` 在允许列表里。`npm run check` = guard + lint + build + test，其中 `npm run lint` 是 ESLint 预检（见 [ADR-0020](0020-resource-loading-via-host-api.md) 同期引入的仓库 ESLint 配置）。
 
 ## Agent Skill 安装
 
@@ -44,9 +44,16 @@ try {
 
 更新已有文件时先校验原文备份，再在 `DataAdapter.process` 中核对原文是否与预览一致。宿主开始写入后发生错误时保留备份并显示路径，供用户恢复。
 
-## 为什么不用 `requestUrl`
+## `requestUrl` 现在是首选路径
 
-ADR-0004 将嵌入目标限定为库内 HTML 文件。文件本身可引用外部资源，已有样式表读取走浏览器的 `fetch` 和 CORS 策略。`requestUrl` 可以绕过 CORS，HTML Frame 的渲染路径无需使用它。参见[网络访问说明](../../README.zh-CN.md#网络访问)。
+早期判断是「渲染路径无需 `requestUrl`」：ADR-0004 将嵌入目标限定为库内 HTML 文件，样式表读取走浏览器的 `fetch` 与 CORS 策略。
+
+该判断已被 [ADR-0020](0020-resource-loading-via-host-api.md) 取代。现在 `requestUrl` 是允许且首选的远程资源加载路径：
+
+- 远程资源（`http:` / `https:`）统一走 Obsidian 的 `requestUrl`，绕过浏览器 CORS 限制，并符合社区目录的审核要求；
+- 库内资源（`app://` 与 `file://` 协议）统一走 vault adapter，不再直接调用 Node / Electron 的文件 API。
+
+静态导入禁令仍然有效，且只针对 `node:*` / `electron` / `fs` / `path` / `os` / `child_process` 这类模块；它禁止的是**静态导入 Node/Electron 能力**，不禁止通过宿主公开 API（含 `requestUrl` 与 vault adapter）访问网络与文件。参见[网络访问说明](../../README.zh-CN.md#网络访问)。
 
 ## 后果
 

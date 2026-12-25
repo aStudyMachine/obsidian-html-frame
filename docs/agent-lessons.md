@@ -258,6 +258,20 @@ Obsidian 的 `createEl` 会把顶层 `type` 用于 `input` 和 `style` 元素。
 
 **对策**：移除或替换平台机制前先列「机制 → 覆盖路径 → 现有测试」职责矩阵，逐项在目标沙箱实测（相对与绝对地址对照）后再决定保留、局部改写或替换；契约测试和 E2E 同时覆盖静态与脚本场景（见 §1.16）。
 
+### 2.10 设置页改用声明式设置 API，选项才能被设置搜索检索
+
+**现象**：手写 `PluginSettingTab` 的设置页里，每个选项只出现在插件自己的面板中；用户在 Obsidian 设置搜索框里输入「高度」「脚本」搜不到任何条目，门户审核也提示设置页缺少可检索的选项。
+
+**根因**：`PluginSettingTab.display()` 只在插件面板里渲染 DOM，宿主并不认识这些控件，因此没有名称/别名可供设置搜索索引。
+
+**对策**：改用 Obsidian 的声明式设置 API（`getSettingDefinitions`）描述每个设置项——类型、名称、说明、别名、取值与分组；宿主据此渲染控件并把它纳入设置搜索。分组标题必须传字符串（Obsidian 把入参直接写入 `textContent`，见 §1.14），当前分组为通用 / 卡片尺寸 / 卡片外观 / 渲染与交互 / 进阶。迁移后仍要保留自定义样式的即时预览等插件特有交互。[实现](../src/settings.ts) · [设置页 E2E](../tests/e2e/cases/settings.e2e.mjs)
+
+### 2.11 资源加载走宿主 API，不直接碰 node/electron
+
+**现象**：早期实现里远程样式表用全局 `fetch`、本机文件用 Node 的 `fs`/`path`，在 Obsidian 沙箱里表现为 `TypeError: Failed to fetch`，桌面端还触发静态导入禁令。
+
+**对策**：远程资源一律走 `requestUrl`（绕开 CORS、符合社区审核的网络要求），库内资源（`app://` 与 `file://`）映射回库内路径后走 vault adapter，不枚举库文件、不静态导入 node/electron 模块；其它协议直接报错而不是静默走网络。决策见 [ADR-0020](adr/0020-resource-loading-via-host-api.md) 与 [ADR-0014](adr/0014-host-api-only.md)。
+
 ## 3. 测试环境
 
 ### 3.1 jsdom 的 `contentWindow` 不要覆盖
@@ -364,6 +378,12 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **对策**：选元素一律用 `[...document.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0)`，复制库后删掉 `workspace.json`。量之前轮询等目标宽高 > 0，别用固定 sleep。[留白定位](../README.zh-CN.md#留白与边距定位)
 
+### 3.13 ESLint 入库后，`npm run check` 才是完整门禁
+
+**现象**：仓库长期只在发版前手工跑一次本地 ESLint 预检，日常改动与 CI 都不跑 lint，规则漂移和误用只能到发版时才发现。
+
+**对策**：把 ESLint（配合 `eslint-plugin-obsidianmd`）接入仓库配置，`npm run lint` 成为独立脚本并作为正式步骤纳入 `npm run check`（guard + lint + build + test），CI 用 `.github/workflows/ci.yml` 跑同一条命令，本地与 CI 的判定保持一致。注意 `obsidianmd/*` 规则不允许用 `eslint-disable` 绕过（见 §5.9）。[发版手册](obsidian-community-release.md#验收候选提交)
+
 ## 4. 本地部署
 
 ### 4.1 文件校验通过后还要确认插件已重载
@@ -468,4 +488,4 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 **现象**：发版说明按内部实现术语写（`layer`/`supports`/`media`、菱形依赖、`@import`、游离卡片、守卫样式、iframe），普通用户看不出对自己有什么影响。
 
-**对策**：参考 [sub-page 0.2.1](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.1) 的公开 Release 风格：中英双语各一节，小节用「Bug fixes / 问题修复」「Compatibility / 兼容性」，每条写成 `* **短标题**：用户可感知的结果`；把技术细节改写成实际表现，限制（如不会自动跳到锚点）照实保留。改完同步更新 `CHANGELOG.md` 的当版摘要并跑 `npm run release:check`；只改说明文件时，在干净检出重新检出候选并复核 `npm run check` 与校验摘要即可，产物不变时无需重跑全量 E2E。[0.1.4 发布说明](release-notes/0.1.4.md)
+**对策**：参考 [sub-page 0.2.1](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.1) 的公开 Release 风格：中英双语各一节，小节用「Bug fixes / 问题修复」「Compatibility / 兼容性」，每条写成 `* **短标题**：用户可感知的结果`；把技术细节改写成实际表现，限制（如 0.1.4 时的「不会自动跳到锚点」）照实保留；但行为随后发生变化时要在新版发布说明里写明升级结果（0.1.5 起卡片会在加载完成后自动滚动到 `#锚点`）。改完同步更新 `CHANGELOG.md` 的当版摘要并跑 `npm run release:check`；只改说明文件时，在干净检出重新检出候选并复核 `npm run check` 与校验摘要即可，产物不变时无需重跑全量 E2E。[0.1.4 发布说明](release-notes/0.1.4.md)

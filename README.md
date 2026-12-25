@@ -9,6 +9,7 @@ Embed HTML files from your vault as framed cards in Obsidian's Reading view and 
 ## Features
 
 - **Render local HTML and CSS.** Relative resources resolve from the HTML file, and relative CSS URLs resolve from their own stylesheet.
+- **Load remote and vault resources through Obsidian.** Remote resources go through Obsidian's `requestUrl`; resources inside the vault go through the vault adapter.
 - **Set the size of each embed.** Use the card toolbar or add a width and height to the wiki embed. Separate embeds of the same file can have different sizes.
 - **Work with the file from the card.** Refresh it, edit its source in Obsidian, open it in your system browser, or copy its path.
 - **Customize the card.** Choose the default size, set a custom border, radius, padding, or background, and preview the appearance in settings.
@@ -43,7 +44,7 @@ To try the report shown above, copy [report.html](docs/examples/report.html) int
 | `800x600` | 800px | 600px |
 | `width: 100%; height: 700px` | 100% | 700px |
 
-Subpaths after `#` or `?` (such as `![[report.html#top]]`) are stripped when resolving files, matching vault events, and copying the path. The subpath stays in the embed source for size write-back, but the card does not scroll to that anchor automatically.
+Subpaths after `#` or `?` (such as `![[report.html#top]]`) are stripped when resolving files, matching vault events, and copying the path. The subpath stays in the embed source for size write-back, and the card scrolls to that `#anchor` automatically once the page has loaded.
 
 CSS-style sizes may specify either dimension. The supported units are `px`, `%`, `em`, `rem`, `vh`, `vw`, `ch`, and `pt`. Bare numbers mean pixels. The visible card height remains capped by the plugin setting. Escape the pipe as `\|` inside a Markdown table cell.
 
@@ -66,6 +67,8 @@ Choose **Expand** to open a viewer within Obsidian. Drag an edge or corner to re
 
 Card sizes are under **Card size**, and card styling is under **Card appearance**. **Rendering & interactions** contains script permissions, toolbar visibility, and lazy loading, which is on by default. Expand **Advanced** for the HTML file size limit, debug logging, and Agent Skill installation. Page colors come from the HTML file. The host color scheme is available to the page through `prefers-color-scheme`.
 
+The settings page uses Obsidian's declarative settings API, so every option appears in Obsidian's own settings search. Type a keyword such as "height", "script", or "border" in the settings search box to jump straight to the matching option.
+
 ## Compatibility and network access
 
 - Supported embeds are local HTML file links such as `![[report.html]]` (with optional `#...` or `?...` suffixes, which are stripped for file lookup). Inline HTML and remote page URLs are outside this scope.
@@ -73,7 +76,7 @@ Card sizes are under **Card size**, and card styling is under **Card appearance*
 - Approved pages run in an isolated iframe. Cards use their specified height or the vault's height limit. For pages that need browser storage, form submissions, or other APIs restricted by the sandbox, use **Open in browser**.
 - Ordinary links open externally; in-page anchors (`#...`) and links to the current HTML file (`file.html#...`) scroll inside the card. Scripts that insert anchors at runtime are not rewritten automatically; call `scrollIntoView()` or target `about:srcdoc#...`. When printing or exporting to PDF, the card displays a placeholder.
 - Relative URLs resolve against the HTML file via a single kept `<base>`. Root-relative `/...` and protocol-relative `//...` URLs keep `app://` semantics instead of resolving to the vault root or HTTPS; prefer relative paths or full `https://` URLs. `<meta http-equiv="refresh">` is removed so cards cannot navigate themselves away.
-- HTML Frame has no telemetry or backend. When an embedded file references remote stylesheets, images, fonts, or other resources, the plugin or Obsidian's web renderer may request those resources from their specified hosts. For offline use, keep resources inside the vault and reference them with relative paths.
+- HTML Frame has no telemetry or backend. Remote stylesheets, images, fonts, and other remote resources are loaded through Obsidian's own `requestUrl`, so they bypass browser CORS restrictions and follow Obsidian's network policy. Resources inside the vault are read through the vault adapter (`app://` and `file://` paths), never through direct file system or Node APIs. Obsidian's web renderer may still request resources from the hosts an HTML file names. For offline use, keep resources inside the vault and reference them with relative paths.
 
 ## Work with an agent
 
@@ -85,7 +88,7 @@ For manual installation, copy the maintenance skill and the English or Chinese i
 
 ## Development
 
-Use Node.js 24. Run `npm ci` followed by `npm run check` to build and run the unit tests. To try the generated sample vault, run `npm run gen-vault` and open `test-vault/sandbox` in Obsidian. For local deployment and reload commands, see the [Chinese guide](README.zh-CN.md#本地部署与重载).
+Use Node.js 24. Run `npm ci` followed by `npm run check` to build and run the unit tests; `npm run check` also runs the ESLint pre-check (`npm run lint`) and the source import guard. To try the generated sample vault, run `npm run gen-vault` and open `test-vault/sandbox` in Obsidian. For local deployment and reload commands, see the [Chinese guide](README.zh-CN.md#本地部署与重载).
 
 Maintainers can follow the [release runbook](docs/obsidian-community-release.md), [design decisions](docs/adr/), [troubleshooting lessons](docs/agent-lessons.md), and the [glossary](GLOSSARY.md).
 

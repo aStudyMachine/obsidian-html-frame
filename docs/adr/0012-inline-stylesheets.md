@@ -27,12 +27,14 @@ Content Security Policy directive: "style-src 'unsafe-inline' 'self' https://fon
 1. 用 `DOMParser` 解析 HTML；检测是否含可执行脚本（供脚本授权提示），补全缺失的 `head` / `body`
 2. 归一化文档声明的字符集（`<meta charset>` 与 `Content-Type` 改为 `utf-8`）——字节已按嗅探结果解码，不归一化会被浏览器二次乱码，见 [ADR-0013](0013-encoding-sniffing.md)
 3. 移除 `<meta http-equiv="refresh">`；移除作者原有 `<base>` 后注入唯一 `<base href="<getResourcePath(file)>">`
-4. 对每个 `<link rel~="stylesheet">`：`fetch(href 按 base 解析后的绝对 URL)` → 取文本 → 递归展开其中的 `@import`（深度上限 8，按**当前导入链祖先链**判环：只拦祖先链上的循环引用，菱形依赖与不同条件重复引用各自独立展开）→ 用该 CSS 文件自身的绝对 URL 重写相对 `url(...)` → 生成 `<style>` 替换原 `<link>`
+4. 对每个 `<link rel~="stylesheet">`：用注入的资源加载器取文本（href 按 base 解析成绝对 URL；远程资源走 Obsidian `requestUrl`，库内资源走 vault adapter，见 [ADR-0020](0020-resource-loading-via-host-api.md)）→ 递归展开其中的 `@import`（深度上限 8，按**当前导入链祖先链**判环：只拦祖先链上的循环引用，菱形依赖与不同条件重复引用各自独立展开）→ 用该 CSS 文件自身的绝对 URL 重写相对 `url(...)` → 生成 `<style>` 替换原 `<link>`
 5. 对每个 `<style>`：同样展开 `@import`，相对 `url()` 按 HTML 的 base 重写
 6. 单个资源拉取失败时静默保留原标签（反正也不生效），不阻断卡片渲染；通过 `onError` 交给调试日志
 7. 改写页内锚点、加固链接（规则与顺序见 [ADR-0019](0019-srcdoc-base-and-anchors.md)），保留原文档 doctype 后序列化
 
 注入 `<base>` 与链接加固的理由、页内锚点处理已移至 [ADR-0019](0019-srcdoc-base-and-anchors.md)。
+
+资源获取的通道（远程 `requestUrl`、库内 vault adapter、不静态导入 node/electron 模块）由 [ADR-0020](0020-resource-loading-via-host-api.md) 统一约定；本文中的 `fetch` 描述的是「按 base 解析绝对 URL 后取回文本」这一步语义，不再指浏览器全局 `fetch`。
 
 ### `@import` 与 `url()` 的处理细节
 
