@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+- Support embed references with `#anchor` or `?query` suffixes.
+- Destroy detached cards and restore embed placeholders on cleanup, and clean Live Preview guard styles on unload.
+- Fix CSS inlining for nested conditions, duplicate `@import` rules, and comments or strings.
+
+See the [bilingual release notes](docs/release-notes/0.1.4.md).
+
 ## 0.1.3
 
 - Reorganize settings by purpose and add number inputs with unit selectors for custom sizes and appearance.
