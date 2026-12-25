@@ -147,7 +147,7 @@ if (!fs.existsSync(srcDir)) {
 walk(srcDir);
 
 if (problems.length > 0) {
-	console.error("发现针对移动端不安全的导入（ADR-0014）：");
+	console.error("发现静态的 node/electron 导入（ADR-0014）：");
 	for (const problem of problems) console.error(`  ${problem}`);
 	console.error('\n唯一允许的形式是 w.require("electron") 运行时探测。');
 	process.exit(1);
