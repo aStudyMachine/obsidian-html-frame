@@ -18,6 +18,9 @@ const apply = <T extends HTMLElement>(el: T, options?: Opts): T => {
 
 export function installDomHelpers(): void {
 	const globals = globalThis as Record<string, unknown>;
+	// Obsidian 全局提供 activeDocument / activeWindow；jsdom 测试里用当前文档兜底。
+	globals.activeDocument = document;
+	globals.activeWindow = window;
 	globals.createDiv = (options?: Opts) => apply(document.createElement("div"), options);
 	globals.createSpan = (options?: Opts) => apply(document.createElement("span"), options);
 

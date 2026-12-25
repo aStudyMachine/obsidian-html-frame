@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { createLivePreviewExtension } from "./live/view-plugin";
-import { registerReadingView, teardownLivePreview, teardownReadingView } from "./live/postprocessor";
+import { registerReadingView, restoreReadingView, teardownLivePreview, teardownReadingView } from "./live/postprocessor";
 import { t } from "./i18n";
 import { applyLanguage, DEFAULT_SETTINGS, HtmlFrameSettingTab, migrateSettings, type HtmlFrameSettings } from "./settings";
 import { HtmlFrameCard } from "./render/card";
@@ -87,9 +87,48 @@ export default class HtmlFramePlugin extends Plugin {
 			}),
 		);
 
+		this.watchPluginConflicts();
+
 		this.app.workspace.onLayoutReady(() => {
 			this.warnIfConflict();
 			if (!this.canEditSource) new Notice(t("notice.extensionBusy"), 8000);
+		});
+	}
+
+	/** 监听插件启停：Embed HTML 启用时撤下已有卡片，禁用后恢复接管。 */
+	private watchPluginConflicts(): void {
+		const plugins = (this.app as unknown as {
+			plugins?: { on?: (name: string, callback: () => void) => unknown };
+		}).plugins;
+		if (typeof plugins?.on !== "function") return;
+		const ref = plugins.on("change", () => {
+			if (this.shouldRender()) {
+				restoreReadingView(this);
+				this.refreshAll();
+				this.refreshEditors();
+				return;
+			}
+			this.warnIfConflict();
+			for (const viewer of this.viewers) viewer.close();
+			this.viewers.clear();
+			teardownLivePreview(activeDocument);
+			for (const bucket of this.cards.values()) {
+				for (const card of bucket) card.destroy();
+			}
+			this.cards.clear();
+		});
+		if (ref) this.registerEvent(ref as never);
+	}
+
+	/** 通知当前打开的编辑器重新扫描，恢复实时预览卡片。 */
+	private refreshEditors(): void {
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			const view = leaf.view as unknown as {
+				editor?: { refresh?: () => void };
+				previewMode?: { rerender?: (full: boolean) => void };
+			};
+			view.previewMode?.rerender?.(true);
+			view.editor?.refresh?.();
 		});
 	}
 	onunload(): void {
@@ -98,7 +137,7 @@ export default class HtmlFramePlugin extends Plugin {
 		for (const timer of this.modifyTimers.values()) window.clearTimeout(timer);
 		this.modifyTimers.clear();
 		teardownReadingView();
-		teardownLivePreview(document);
+		teardownLivePreview(activeDocument);
 		for (const cards of this.cards.values()) {
 			for (const card of cards) card.destroy();
 		}
@@ -193,12 +232,14 @@ export default class HtmlFramePlugin extends Plugin {
 
 	/** 两条渲染路径共用的卡片工厂。 */
 	createCard(ref: EmbedRef, sourcePath: string, locateSize?: LocateCardSize): HtmlFrameCard {
+		const hashAt = ref.subpath.indexOf("#");
 		const card = new HtmlFrameCard({
 			app: this.app,
 			settings: this.settings,
 			path: ref.path,
 			sourcePath,
 			size: ref.size,
+			anchor: hashAt >= 0 ? ref.subpath.slice(hashAt) : undefined,
 			canEditSource: this.canEditSource,
 			debug: this.debug,
 			onEnableScripts: this.enableScripts,
@@ -211,13 +252,6 @@ export default class HtmlFramePlugin extends Plugin {
 				}
 				new CardSizeModal(this.app, ref.size, save).open();
 			}),
-			io: {
-				fetchText: async (url) => {
-					const response = await fetch(url);
-					if (!response.ok) throw new Error(`HTTP ${response.status}`);
-					return await response.text();
-				},
-			},
 		});
 		this.track(card, sourcePath);
 		// 不在这里 start()：卡片此刻还没进 DOM，IntersectionObserver 观察游离节点永不回调。
@@ -259,6 +293,7 @@ export default class HtmlFramePlugin extends Plugin {
 		}
 		const viewer = new HtmlFrameViewerModal(this.app, {
 			title: card.path,
+			anchor: card.anchor,
 			document: card.document,
 			settings: this.settings,
 			onEnableScripts: this.enableScripts,

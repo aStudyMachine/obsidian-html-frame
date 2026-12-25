@@ -14,7 +14,7 @@ import { Platform, TFile } from "obsidian";
 // notices 是替身模块独有的记录数组；vitest 的 alias 让 "obsidian" 指向同一个文件，实例共享。
 import { Menu, notices } from "../fixtures/obsidian";
 import { installDomHelpers } from "../fixtures/dom";
-import { renderEmbed, type CardDeps, type HtmlFrameCard } from "../../src/render/card";
+import { HtmlFrameCard, scrollToAnchor, type CardDeps } from "../../src/render/card";
 import { DEFAULT_SETTINGS, type HtmlFrameSettings } from "../../src/settings";
 import { setLanguage, t } from "../../src/i18n";
 
@@ -102,21 +102,12 @@ function makeCard(overrides: Overrides = {}): Harness {
 		},
 	};
 
-	const card = renderEmbed({
-		app: deps.app,
-		settings,
-		path: deps.path,
-		sourcePath: deps.sourcePath,
-		size: deps.size,
-		canEditSource: deps.canEditSource,
-		debug: deps.debug,
-		onExpand: deps.onExpand,
-		io: deps.io,
-	});
+	const card = new HtmlFrameCard(deps);
 
 	const container = document.createElement("div");
 	container.appendChild(card.el);
 	document.body.appendChild(container);
+	card.start();
 
 	return { card, container, deps };
 }
@@ -151,7 +142,16 @@ afterEach(() => {
 	Platform.isMobile = false;
 	Platform.isDesktopApp = true;
 	Platform.isMobileApp = false;
+	delete (window as unknown as { require?: unknown }).require;
 });
+
+/** 模拟桌面 Electron 运行时（ADR-0014：仅运行时探测 window.require）。 */
+function stubElectron(electron: unknown): void {
+	(window as unknown as { require?: (id: string) => unknown }).require = (id: string) => {
+		if (id === "electron") return electron;
+		throw new Error(`unexpected require: ${id}`);
+	};
+}
 
 /** 把平台切成移动端（Capacitor app）。 */
 function useMobile(): void {
@@ -422,8 +422,8 @@ describe("卡片交互", () => {
 	});
 
 	it("复制路径成功时弹提示", async () => {
-		const writeText = vi.fn(async () => undefined);
-		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		const writeText = vi.fn();
+		stubElectron({ clipboard: { writeText } });
 
 		const { card } = makeCard();
 		await flush(card);
@@ -435,9 +435,12 @@ describe("卡片交互", () => {
 	});
 
 	it("复制路径失败时给失败提示而不是抛错", async () => {
-		Object.defineProperty(navigator, "clipboard", {
-			configurable: true,
-			value: { writeText: async () => Promise.reject(new Error("denied")) },
+		stubElectron({
+			clipboard: {
+				writeText: () => {
+					throw new Error("denied");
+				},
+			},
 		});
 
 		const { card } = makeCard();
@@ -477,8 +480,8 @@ describe("matches", () => {
 	});
 
 	it("引用带 # 或 ? 子路径时，卡片属性、文件名、matches 与复制路径只用纯路径", async () => {
-		const writeText = vi.fn(async () => undefined);
-		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		const writeText = vi.fn();
+		stubElectron({ clipboard: { writeText } });
 
 		const { card } = makeCard({ path: "assets/a.html#top" });
 		await flush(card);
@@ -564,5 +567,63 @@ describe("平台能力分支：模拟非桌面宿主", () => {
 		expect(external).not.toBeNull();
 		external?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		expect(notices).toContain(t("notice.desktopOnly"));
+	});
+});
+
+describe("scrollToAnchor", () => {
+	function makeFrame(): HTMLIFrameElement {
+		const frame = document.createElement("iframe");
+		document.body.appendChild(frame);
+		return frame;
+	}
+
+	it("按 id 滚动到锚点", () => {
+		const frame = makeFrame();
+		const doc = frame.contentDocument!;
+		const target = doc.createElement("h2");
+		target.id = "section-a";
+		let scrolled = 0;
+		target.scrollIntoView = (() => {
+			scrolled += 1;
+		}) as unknown as HTMLElement["scrollIntoView"];
+		doc.body.appendChild(target);
+
+		scrollToAnchor(frame, "#section-a");
+		expect(scrolled).toBe(1);
+	});
+
+	it("对百分号编码的锚点解码后滚动", () => {
+		const frame = makeFrame();
+		const doc = frame.contentDocument!;
+		const target = doc.createElement("h2");
+		target.id = "a b";
+		let scrolled = 0;
+		target.scrollIntoView = (() => {
+			scrolled += 1;
+		}) as unknown as HTMLElement["scrollIntoView"];
+		doc.body.appendChild(target);
+
+		scrollToAnchor(frame, "#a%20b");
+		expect(scrolled).toBe(1);
+	});
+
+	it("找不到 id 时回退到 name 属性", () => {
+		const frame = makeFrame();
+		const doc = frame.contentDocument!;
+		const target = doc.createElement("a");
+		target.setAttribute("name", "named-anchor");
+		let scrolled = 0;
+		target.scrollIntoView = (() => {
+			scrolled += 1;
+		}) as unknown as HTMLElement["scrollIntoView"];
+		doc.body.appendChild(target);
+
+		scrollToAnchor(frame, "#named-anchor");
+		expect(scrolled).toBe(1);
+	});
+
+	it("目标缺失时不抛错", () => {
+		const frame = makeFrame();
+		expect(() => scrollToAnchor(frame, "#missing")).not.toThrow();
 	});
 });

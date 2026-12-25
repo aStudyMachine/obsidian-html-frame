@@ -31,20 +31,33 @@ export function teardownReadingView(): void {
 	restorePlugin = null;
 	restoreObserver?.disconnect();
 	restoreObserver = null;
-	for (const el of document.querySelectorAll(`[${RESTORE_ATTR}]`)) {
+	for (const el of activeDocument.querySelectorAll(`[${RESTORE_ATTR}]`)) {
 		el.removeAttribute(RESTORE_ATTR);
+	}
+}
+
+/** 重新接管当前文档里等待恢复的阅读视图占位（Embed HTML 被禁用后调用）。 */
+export function restoreReadingView(plugin: HtmlFramePlugin): void {
+	if (!plugin.shouldRender()) return;
+	for (const placeholder of Array.from(activeDocument.querySelectorAll<HTMLElement>(`[${RESTORE_ATTR}]`))) {
+		if (!placeholder.isConnected) continue;
+		const context = restoreContexts.get(placeholder);
+		placeholder.removeAttribute(RESTORE_ATTR);
+		restoreContexts.delete(placeholder);
+		if (!context) continue;
+		takeOverReadingEmbed(plugin, placeholder, context.sourcePath, context.getSection, context.locateSize);
 	}
 }
 
 function ensureRestoreObserver(plugin: HtmlFramePlugin): void {
 	if (restoreObserver) return;
-	const doc = document;
-	const win = doc.defaultView ?? window;
+	const doc = activeDocument;
+	const win = doc.defaultView ?? activeWindow;
 	const MO = (win as { MutationObserver?: typeof MutationObserver }).MutationObserver;
 	if (typeof MO !== "function") return;
 	restoreObserver = new MO(() => {
 		if (restorePlugin !== plugin || !plugin.shouldRender()) return;
-		for (const placeholder of Array.from(document.querySelectorAll<HTMLElement>(`[${RESTORE_ATTR}]`))) {
+		for (const placeholder of Array.from(doc.querySelectorAll<HTMLElement>(`[${RESTORE_ATTR}]`))) {
 			if (!placeholder.isConnected) continue;
 			const context = restoreContexts.get(placeholder);
 			placeholder.removeAttribute(RESTORE_ATTR);
@@ -174,6 +187,8 @@ export function scanLivePreview(
 
 		if (existing && existing.ref.rawPath === ref.rawPath && existing.sourcePath === sourcePath && embed.contains(existing.card.el)) {
 			existing.card.setSize(ref.size);
+			const hashAt = ref.subpath.indexOf("#");
+			existing.card.setAnchor(hashAt >= 0 ? ref.subpath.slice(hashAt) : undefined);
 			Object.assign(existing.ref, ref);
 		} else {
 			let host = embed.querySelector<HTMLElement>(`:scope > .${HOST_CLASS}`);

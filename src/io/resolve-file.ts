@@ -12,8 +12,8 @@ export interface ResolvedEmbed {
  * 先剥掉 `#锚点` / `?查询` 子路径，再按三条顺序查：
  * 1. 按笔记所在目录拼相对路径（相对路径是 Obsidian 的主流写法）；
  * 2. 退回库根按路径查（支持从根写起的路径）；
- * 3. 不含 `/` 的裸文件名在全库按文件名不区分大小写找唯一命中，
- *    多处同名时返回 null，避免指向随机一个。
+ * 3. 不含 `/` 的裸文件名交给宿主的 `metadataCache.getFirstLinkpathDest`，
+ *    与 Obsidian 自身的 wiki 链接解析保持一致（不枚举全库文件）。
  */
 export function resolveEmbedFile(app: App, rawPath: string, sourcePath: string): ResolvedEmbed | null {
 	const path = rawPath.trim().replace(/[?#].*$/, "").replace(/^\.\//, "");
@@ -32,14 +32,10 @@ export function resolveEmbedFile(app: App, rawPath: string, sourcePath: string):
 		}
 	}
 
-	// 链接里可能写成 wiki 的短路径（`![[report.html]]`），按文件名在全库找唯一命中
+	// 链接里可能写成 wiki 的短路径（`![[report.html]]`），交给宿主解析，不枚举库文件。
 	if (!path.includes("/")) {
-		const matches = app.vault
-			.getFiles()
-			.filter((f) => f.name.toLowerCase() === path.toLowerCase());
-		if (matches.length === 1) {
-			return { file: matches[0], resourcePath: app.vault.getResourcePath(matches[0]) };
-		}
+		const file = app.metadataCache.getFirstLinkpathDest(path, sourcePath);
+		if (file instanceof TFile) return { file, resourcePath: app.vault.getResourcePath(file) };
 	}
 
 	return null;

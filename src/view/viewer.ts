@@ -2,6 +2,7 @@ import { App, Modal, setIcon, setTooltip } from "obsidian";
 import { t } from "../i18n";
 import type { HtmlFrameSettings } from "../settings";
 import { FRAME_SANDBOX } from "../render/iframe";
+import { scrollToAnchor } from "../render/card";
 import { isScriptApproved, SCRIPT_FRAME_SANDBOX, showScriptPrompt, type RenderedDocument, type ScriptRevision } from "../render/script-permission";
 
 /** 窗口允许的最小尺寸（px）。沿用 clean-mermaid 的口径。 */
@@ -30,6 +31,8 @@ type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 export interface ViewerOptions {
 	title: string;
+	/** 卡片引用里的 # 锚点（含 #）。 */
+	anchor?: string;
 	document: RenderedDocument;
 	settings: HtmlFrameSettings;
 	onEnableScripts: (script: ScriptRevision) => void;
@@ -95,7 +98,8 @@ export class HtmlFrameViewerModal extends Modal {
 			this.close();
 		});
 
-		// Esc：Modal 基类默认处理，这里显式再注册一次，防止焦点在 iframe 内时失效
+		// Esc：Modal 基类默认处理；这里显式注册，确保焦点仍在弹层内时也关闭。
+		// 焦点进入 iframe 后按键事件不会冒泡到父文档，需先点回弹层或用关闭按钮。
 		this.scope.register([], "Escape", () => {
 			this.close();
 			return false;
@@ -126,6 +130,9 @@ export class HtmlFrameViewerModal extends Modal {
 			el.setAttribute("sandbox", sandbox);
 			el.setAttribute("title", this.options.title);
 			el.setAttribute("srcdoc", html);
+			el.addEventListener("load", () => {
+				if (this.frame === el && this.options.anchor) scrollToAnchor(el, this.options.anchor);
+			}, { once: true });
 		});
 		this.frame = frame;
 	}

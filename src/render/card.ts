@@ -8,6 +8,8 @@ import { clampHeight, resolveLengthToPx } from "./measure";
 import { splitSubpath, type SizeIntent } from "../parse/embed-ref";
 import { resolveEmbedFile } from "../io/resolve-file";
 import { readHtmlFile, type ReadResult } from "../io/read-html";
+import { getElectron, toFileUrl, writeClipboard } from "../io/electron";
+import { createResourceLoader } from "../io/resource";
 
 export const CARD_CLASS = "html-frame-card";
 export const CARD_PATH_ATTR = "data-html-frame-path";
@@ -18,6 +20,29 @@ export type CardState = "loading" | "ready" | "degraded";
 /** 塌缩测高失败时的参考高度（px）。 */
 const REFERENCE_HEIGHT_PX = 640;
 
+/** 加载完成后滚动到嵌入引用里的 # 锚点。 */
+export function scrollToAnchor(frame: HTMLIFrameElement, anchor: string): void {
+	const raw = anchor.startsWith("#") ? anchor.slice(1) : anchor;
+	if (!raw) return;
+	let decoded = raw;
+	try {
+		decoded = decodeURIComponent(raw);
+	} catch {
+		decoded = raw;
+	}
+	try {
+		const doc = frame.contentDocument;
+		if (!doc) return;
+		const target = doc.getElementById(decoded)
+			?? doc.getElementsByName(decoded)[0]
+			?? (decoded !== raw ? doc.getElementById(raw) : null);
+		const scrollIntoView = (target as { scrollIntoView?: (options?: ScrollIntoViewOptions) => void } | null)?.scrollIntoView;
+		if (typeof scrollIntoView === "function") scrollIntoView.call(target, { block: "start" });
+	} catch {
+		// 跨源或文档尚未就绪时忽略，不影响卡片其余功能。
+	}
+}
+
 export interface CardDeps {
 	app: App;
 	settings: HtmlFrameSettings;
@@ -27,6 +52,8 @@ export interface CardDeps {
 	sourcePath: string;
 	/** 尺寸意图。 */
 	size: SizeIntent;
+	/** 可选的 # 锚点（含 #）。 */
+	anchor?: string;
 	/** 是否提供「编辑源码」入口（扩展名被占用时关闭）。 */
 	canEditSource: boolean;
 	debug: (message: string) => void;
@@ -53,6 +80,8 @@ export class HtmlFrameCard {
 	private pendingFrame: HTMLIFrameElement | null = null;
 	private loadId = 0;
 	private resizeObserver: ResizeObserver | null = null;
+	private resizeRaf: number | null = null;
+	private readonly actionButtons: { el: HTMLElement; labelKey: string }[] = [];
 	private lazyObserver: IntersectionObserver | null = null;
 	private mounted = false;
 	private destroyed = false;
@@ -76,7 +105,9 @@ export class HtmlFrameCard {
 
 	constructor(deps: CardDeps) {
 		// 防御直接传入带 `#` / `?` 的 path：卡片属性、文件名、matches、复制路径一律用纯路径。
-		this.deps = { ...deps, path: splitSubpath(deps.path).path };
+		const hashAt = deps.path.indexOf("#");
+		const anchor = deps.anchor ?? (hashAt >= 0 ? deps.path.slice(hashAt) : undefined);
+		this.deps = { ...deps, path: splitSubpath(deps.path).path, anchor };
 
 		this.el = createDiv(CARD_CLASS);
 		this.el.setAttribute(CARD_PATH_ATTR, this.deps.path);
@@ -109,6 +140,11 @@ export class HtmlFrameCard {
 		return this._errorMessage;
 	}
 
+	/** 嵌入引用里的锚点（含 #），没有则为 undefined。 */
+	get anchor(): string | undefined {
+		return this.deps.anchor;
+	}
+
 	get path(): string {
 		return this.deps.path;
 	}
@@ -137,6 +173,13 @@ export class HtmlFrameCard {
 			this.applyHeight(this.frame, this.initialHeightPx(approved));
 			if (!approved) this.measure(this.frame);
 		}
+	}
+
+	/** 宿主复用卡片时更新锚点；已加载的页面立即滚动。 */
+	setAnchor(anchor: string | undefined): void {
+		if (anchor === this.deps.anchor) return;
+		this.deps.anchor = anchor;
+		if (anchor && this.frame) scrollToAnchor(this.frame, anchor);
 	}
 
 	/** 首次挂载：决定立即加载还是懒挂载。 */
@@ -177,6 +220,7 @@ export class HtmlFrameCard {
 		// 设置可能变了：宽度、高度上限、最小高度、外观都要按当前值重算
 		this.applySizing();
 		this.applyAppearance();
+		this.updateLabels();
 		if (!this.frame) {
 			this.clearContent();
 			this.contentEl.createDiv({ cls: "html-frame-loading", text: "…" });
@@ -256,7 +300,7 @@ export class HtmlFrameCard {
 		try {
 			doc = await buildFrameDocument(result.text, {
 				resourcePath,
-				fetchText: this.deps.io?.fetchText,
+				fetchText: this.deps.io?.fetchText ?? createResourceLoader(this.deps.app, resourcePath, file.path),
 				onError: (message) => this.deps.debug(message),
 				onScriptDetected: () => { needsScripts = true; },
 			});
@@ -306,6 +350,7 @@ export class HtmlFrameCard {
 				if (this.destroyed || (this.pendingFrame !== el && this.frame !== el)) return;
 				if (approved) this.applyHeight(el, this.initialHeightPx(true));
 				else this.measure(el);
+				if (this.deps.anchor) scrollToAnchor(el, this.deps.anchor);
 				if (this.pendingFrame === el) {
 					this.teardownFrame();
 					this.pendingFrame = null;
@@ -438,7 +483,18 @@ export class HtmlFrameCard {
 			if (this.destroyed || this.frame !== frame) return;
 			// 显式高度不需要跟随内容变化
 			if (this.deps.size.height) return;
-			this.measure(frame);
+			// 连续回调合并到下一帧，避免反复强制布局。
+			if (this.resizeRaf !== null) return;
+			const raf = win.requestAnimationFrame?.bind(win);
+			if (typeof raf !== "function") {
+				this.measure(frame);
+				return;
+			}
+			this.resizeRaf = raf(() => {
+				this.resizeRaf = null;
+				if (this.destroyed || this.frame !== frame) return;
+				this.measure(frame);
+			});
 		});
 		if (doc.documentElement) this.resizeObserver.observe(doc.documentElement);
 		if (doc.body) this.resizeObserver.observe(doc.body);
@@ -460,11 +516,13 @@ export class HtmlFrameCard {
 	}
 
 	private buildActions(container: HTMLElement): void {
-		const addButton = (icon: string, label: string, onClick: (event: MouseEvent) => void): HTMLElement => {
+		const addButton = (icon: string, labelKey: string, onClick: (event: MouseEvent) => void): HTMLElement => {
 			const button = container.createEl("button", { cls: "html-frame-button" });
+			const label = t(labelKey);
 			button.setAttribute("aria-label", label);
 			setTooltip(button, label);
 			setIcon(button, icon);
+			this.actionButtons.push({ el: button, labelKey });
 			button.addEventListener("click", (event) => {
 				event.stopPropagation();
 				onClick(event);
@@ -474,13 +532,13 @@ export class HtmlFrameCard {
 
 		// 移动端没有 electron，也没有能打开本地 html 的系统入口，这个按钮点了只会没反应。
 		if (Platform.isDesktopApp) {
-			addButton("external-link", t("toolbar.openExternal"), () => this.openExternal());
+			addButton("external-link", "toolbar.openExternal", () => this.openExternal());
 		}
 
-		addButton("maximize", t("toolbar.expand"), () => this.deps.onExpand(this));
+		addButton("maximize", "toolbar.expand", () => this.deps.onExpand(this));
 		const resize = this.deps.onResize;
-		if (resize) addButton("scaling", t("toolbar.cardSize"), resize);
-		addButton("more-horizontal", t("toolbar.more"), (event) => {
+		if (resize) addButton("scaling", "toolbar.cardSize", resize);
+		addButton("more-horizontal", "toolbar.more", (event) => {
 			const menu = new Menu();
 			menu.addItem((item) =>
 				item
@@ -506,6 +564,15 @@ export class HtmlFrameCard {
 		});
 	}
 
+	/** 语言切换后刷新已创建按钮的无障碍标签与提示。 */
+	private updateLabels(): void {
+		for (const { el, labelKey } of this.actionButtons) {
+			const label = t(labelKey);
+			el.setAttribute("aria-label", label);
+			setTooltip(el, label);
+		}
+	}
+
 	/** 打开 html 文件的源码。依赖扩展名注册；注册失败时隐藏菜单项。 */
 	private openSource(): void {
 		const resolved = this.resolve();
@@ -523,7 +590,12 @@ export class HtmlFrameCard {
 			new Notice(t("notice.desktopOnly"));
 			return;
 		}
-		const electron = this.getElectron();
+		const electron = getElectron();
+		// 优先用系统默认浏览器打开 file:// URL；openPath 走默认关联程序，可能仍落回编辑器。
+		if (electron?.shell?.openExternal) {
+			void electron.shell.openExternal(toFileUrl(absolute));
+			return;
+		}
 		if (electron?.shell?.openPath) {
 			void electron.shell.openPath(absolute);
 			return;
@@ -541,25 +613,13 @@ export class HtmlFrameCard {
 		return `${base}${sep}${file.path.split("/").join(sep)}`;
 	}
 
-	private getElectron(): { shell?: { openPath: (p: string) => Promise<string> } } | null {
-		const w = window as unknown as { require?: (id: string) => unknown };
-		if (typeof w.require !== "function") return null;
-		try {
-			return w.require("electron") as { shell?: { openPath: (p: string) => Promise<string> } };
-		} catch {
-			return null;
-		}
-	}
-
 	async copyPath(): Promise<boolean> {
-		try {
-			await navigator.clipboard.writeText(this.deps.path);
+		if (writeClipboard(this.deps.path)) {
 			new Notice(t("toolbar.copied"));
 			return true;
-		} catch {
-			new Notice(t("notice.copyFailed"));
-			return false;
 		}
+		new Notice(t("notice.copyFailed"));
+		return false;
 	}
 
 	private showDegraded(message: string): void {
@@ -621,6 +681,11 @@ export class HtmlFrameCard {
 	private teardownFrame(): void {
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
+		if (this.resizeRaf !== null) {
+			const win = this.el.ownerDocument.defaultView ?? window;
+			win.cancelAnimationFrame?.(this.resizeRaf);
+			this.resizeRaf = null;
+		}
 		this.builtDocument = null;
 		this.scriptPrompt?.remove();
 		this.scriptPrompt = null;
@@ -640,34 +705,3 @@ export class HtmlFrameCard {
 	}
 }
 
-export interface RenderEmbedInput {
-	app: App;
-	settings: HtmlFrameSettings;
-	path: string;
-	sourcePath: string;
-	size: SizeIntent;
-	canEditSource: boolean;
-	debug: (message: string) => void;
-	onExpand: (card: HtmlFrameCard) => void;
-	io?: CardDeps["io"];
-}
-
-/**
- * 接缝 A：给定一个嵌入引用，产出一张卡片。
- * 同步返回元素，内容异步填充。
- */
-export function renderEmbed(input: RenderEmbedInput): HtmlFrameCard {
-	const card = new HtmlFrameCard({
-		app: input.app,
-		settings: input.settings,
-		path: input.path,
-		sourcePath: input.sourcePath,
-		size: input.size,
-		canEditSource: input.canEditSource,
-		debug: input.debug,
-		onExpand: input.onExpand,
-		io: input.io,
-	});
-	card.start();
-	return card;
-}

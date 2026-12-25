@@ -166,19 +166,15 @@ export async function buildFrameDocument(html: string, options: BuildDocOptions)
 	stripMetaRefresh(doc);
 	injectBase(doc, options.resourcePath);
 
-	const fetchText: FetchText =
-		options.fetchText ??
-		(async (url: string) => {
-			const response = await fetch(url);
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			return await response.text();
-		});
-
-	try {
-		await inlineStylesheets(doc, options.resourcePath, fetchText, options.onError);
-	} catch (error) {
-		// 内联整体失败也要出内容，样式缺失好过空白卡片
-		options.onError?.(`样式内联异常: ${String(error)}`);
+	// 资源加载由调用方注入（app:// 走 vault，http(s) 走宿主 requestUrl），这里不再使用全局 fetch。
+	const fetchText: FetchText | undefined = options.fetchText;
+	if (fetchText) {
+		try {
+			await inlineStylesheets(doc, options.resourcePath, fetchText, options.onError);
+		} catch (error) {
+			// 内联整体失败也要出内容，样式缺失好过空白卡片
+			options.onError?.(`样式内联异常: ${String(error)}`);
+		}
 	}
 
 	rewriteFragmentAnchors(doc, options.resourcePath);

@@ -9,8 +9,21 @@ function makeApp(paths: string[]) {
 	return {
 		vault: {
 			getAbstractFileByPath: (path: string) => files.find((file) => file.path === path) ?? null,
-			getFiles: () => files,
 			getResourcePath: (file: TFile) => `app://vault/${file.path}`,
+		},
+		metadataCache: {
+			getFirstLinkpathDest: (linkpath: string, sourcePath: string) => {
+				const sourceDir = sourcePath.includes("/") ? sourcePath.slice(0, sourcePath.lastIndexOf("/")) : "";
+				const lower = linkpath.toLowerCase();
+				if (sourceDir) {
+					const relative = files.find((file) => file.path.toLowerCase() === `${sourceDir}/${linkpath}`.toLowerCase());
+					if (relative) return relative;
+				}
+				const root = files.find((file) => file.path.toLowerCase() === lower);
+				if (root) return root;
+				const matches = files.filter((file) => file.name.toLowerCase() === lower);
+				return matches.length === 1 ? matches[0] : null;
+			},
 		},
 	} as never;
 }
@@ -28,7 +41,7 @@ describe("resolveEmbedFile", () => {
 		expect(resolveEmbedFile(app, "assets/a.html?foo=1&bar=2", "notes/n.md")?.resourcePath).toBe("app://vault/assets/a.html");
 	});
 
-	it("裸文件名全库唯一命中时不区分大小写，多处同名返回 null", () => {
+	it("裸文件名交给宿主解析，不枚举库文件", () => {
 		const app = makeApp(["notes/a.html", "assets/a.html", "other/Root.html"]);
 		expect(resolveEmbedFile(app, "ROOT.html#top", "notes/n.md")?.file.path).toBe("other/Root.html");
 		expect(resolveEmbedFile(app, "a.html#top", "elsewhere/n.md")).toBeNull();

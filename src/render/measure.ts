@@ -7,7 +7,7 @@ export function resolveLengthToPx(value: string | undefined, viewport: { width: 
 	const match = value.trim().match(/^(-?\d+(?:\.\d+)?)(px|%|em|rem|vh|vw|ch|pt)?$/i);
 	if (!match) return null;
 	const number = Number(match[1]);
-	if (!Number.isFinite(number)) return null;
+	if (!Number.isFinite(number) || number < 0) return null;
 	const unit = (match[2] ?? "px").toLowerCase();
 	switch (unit) {
 		case "px":

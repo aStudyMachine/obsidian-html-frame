@@ -7,6 +7,7 @@ import type { EmbedRef } from "../../src/parse/embed-ref";
 import type { HtmlFrameCard } from "../../src/render/card";
 import {
 	registerReadingView,
+	restoreReadingView,
 	scanLivePreview,
 	teardownReadingView,
 } from "../../src/live/postprocessor";
@@ -238,5 +239,35 @@ describe("阅读视图卡片生命周期", () => {
 		expect(created[0].card.destroy).toHaveBeenCalled();
 		expect(lpWidget.querySelectorAll(":scope > .html-frame-host").length).toBe(1);
 		expect(host.querySelector(".html-frame-card")).toBe(created[1].card.el);
+	});
+});
+
+describe("restoreReadingView", () => {
+	const RESTORE_ATTR = "data-html-frame-restore";
+
+	function makePlugin(render: boolean): HtmlFramePlugin {
+		const plugin = Object.create(HtmlFramePlugin.prototype) as HtmlFramePlugin;
+		Object.assign(plugin, { shouldRender: () => render });
+		return plugin;
+	}
+
+	it("不可渲染时不接管占位", () => {
+		const placeholder = document.createElement("div");
+		placeholder.setAttribute(RESTORE_ATTR, "1");
+		document.body.appendChild(placeholder);
+		restoreReadingView(makePlugin(false));
+		expect(placeholder.hasAttribute(RESTORE_ATTR)).toBe(true);
+	});
+
+	it("可渲染时交回接管并清理占位标记", () => {
+		const placeholder = document.createElement("div");
+		placeholder.setAttribute(RESTORE_ATTR, "1");
+		document.body.appendChild(placeholder);
+		restoreReadingView(makePlugin(true));
+		expect(placeholder.hasAttribute(RESTORE_ATTR)).toBe(false);
+	});
+
+	it("没有占位时不抛错", () => {
+		expect(() => restoreReadingView(makePlugin(true))).not.toThrow();
 	});
 });

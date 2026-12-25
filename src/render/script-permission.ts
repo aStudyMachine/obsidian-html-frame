@@ -17,8 +17,11 @@ export interface RenderedDocument {
 const JAVASCRIPT_TYPES = /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
 
 export function isJavaScriptUrl(value: string): boolean {
-	// eslint-disable-next-line no-control-regex -- 识别脚本链接时需要遵循浏览器去掉 URL 开头 C0 控制字符和空格的规则。
-	return /^javascript:/i.test(value.replace(/[\t\r\n]/g, "").replace(/^[\u0000-\u0020]+/, ""));
+	// 浏览器解析 URL 时会去掉开头的 C0 控制字符与空格，这里用字符码判断，避免控制字符正则。
+	const cleaned = value.replace(/[\t\r\n]/g, "");
+	let start = 0;
+	while (start < cleaned.length && cleaned.charCodeAt(start) <= 0x20) start += 1;
+	return /^javascript:/i.test(cleaned.slice(start));
 }
 
 export function hasExecutableScript(doc: Document): boolean {

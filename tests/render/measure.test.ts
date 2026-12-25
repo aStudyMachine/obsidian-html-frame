@@ -33,6 +33,8 @@ describe("resolveLengthToPx", () => {
 		expect(resolveLengthToPx("calc(100% - 10px)", viewport)).toBe(null);
 		expect(resolveLengthToPx("auto", viewport)).toBe(null);
 		expect(resolveLengthToPx("", viewport)).toBe(null);
+		expect(resolveLengthToPx("-10px", viewport)).toBe(null);
+		expect(resolveLengthToPx("-50%", viewport)).toBe(null);
 	});
 });
 

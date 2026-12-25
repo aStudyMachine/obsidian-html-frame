@@ -46,6 +46,8 @@ describe("sanitizeLength", () => {
 		expect(sanitizeLength("700px")).toBe("700px");
 		expect(sanitizeLength("100%")).toBe("100%");
 		expect(sanitizeLength("70vh")).toBe("70vh");
+		// 单位大小写按用户写法原样保留（表格里的 "50VH" 不能被改写）。
+		expect(sanitizeLength("50VH")).toBe("50VH");
 		expect(sanitizeLength(" 2.5rem ")).toBe("2.5rem");
 		expect(sanitizeLength("0")).toBe("0");
 	});
@@ -55,6 +57,10 @@ describe("sanitizeLength", () => {
 		expect(sanitizeLength("var(--h)")).toBeUndefined();
 		expect(sanitizeLength("inherit")).toBeUndefined();
 		expect(sanitizeLength("700px; background: red")).toBeUndefined();
+		expect(sanitizeLength("-10px")).toBeUndefined();
+		expect(sanitizeLength("-50%")).toBeUndefined();
+		expect(sanitizeLength("100")).toBe("100px");
+		expect(sanitizeLength(".5rem")).toBe(".5rem");
 	});
 });
 

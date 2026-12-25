@@ -77,14 +77,16 @@ function parseCssSize(token: string): SizeIntent {
 	return size;
 }
 
-/** 只放行安全、明确的 CSS 长度；遇到 var()/calc()/expression 一律丢弃。 */
+/** 只放行安全、明确的 CSS 长度；负值与 var()/calc()/expression 一律丢弃，裸数字统一补 px。 */
 export function sanitizeLength(raw: string): string | undefined {
 	const value = raw.trim();
 	if (!value) return undefined;
-	// 数字+单位、百分比、纯 0、以及 auto/none 之外的简单情形
-	if (!/^-?\d+(\.\d+)?(px|%|em|rem|vh|vw|ch|pt)?$/i.test(value)) return undefined;
-	if (/^-?0$/.test(value)) return "0";
-	return value;
+	const match = value.match(/^(\d+(?:\.\d+)?|\.\d+)(px|%|em|rem|vh|vw|ch|pt)?$/i);
+	if (!match) return undefined;
+	const number = Number(match[1]);
+	if (!Number.isFinite(number) || number < 0) return undefined;
+	if (number === 0) return "0";
+	return `${match[1]}${match[2] ?? "px"}`;
 }
 
 /**
