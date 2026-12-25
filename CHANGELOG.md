@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5
+
+- Move the settings page to Obsidian's latest settings framework, so every option can be found with Obsidian's settings search.
+- Resolve embeds through Obsidian's own link resolution and load stylesheets and vault files through Obsidian, instead of scanning the vault on its own.
+- Scroll an embedded card to its `#anchor` section automatically once the HTML has loaded.
+- Add ESLint with the community-reviewed Obsidian rules to the project checks and CI.
+
+See the [bilingual release notes](docs/release-notes/0.1.5.md).
+
 ## 0.1.4
 
 - Support HTML embeds with `#anchor` or `?query` suffixes, and keep the suffix when adjusting card size.
