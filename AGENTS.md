@@ -16,6 +16,12 @@
 
 沿用现有风格。TypeScript 和 CSS 使用制表符缩进，TypeScript 字符串使用双引号，语句以分号结尾。文件名用短横线分隔，函数名用小驼峰，类名用大驼峰，CSS 选择器使用 `.html-frame-*` 前缀。界面文案集中放在 `src/i18n.ts`，代码注释使用中文。通过 Obsidian API 访问库文件。修改脚本检测、授权或 iframe 权限前读 [ADR-0018](docs/adr/0018-html-script-permission.md)，脚本 iframe 始终使用不透明源。修改 `src/render/iframe.ts` 的 base 注入、链接加固、URL/锚点或 meta refresh 处理前读 [ADR-0019](docs/adr/0019-srcdoc-base-and-anchors.md)，并同步维护 `tests/render/iframe.test.ts` 与 `reading-view`、`embed-urls` E2E 契约。
 
+## 查证方式
+
+- 对 Obsidian API 或宿主行为有疑惑时，优先查网上官方文档 `docs.obsidian.md`（含各版本的迁移指南专页），再查 `node_modules/obsidian/obsidian.d.ts` 的类型签名，最后才考虑阅读宿主运行时源码；不要动不动就反编译 `obsidian.asar`。
+- 反编译只用于确认「写错会崩或会静默错」的具体语义问题，且只查那一个点，不通读整包；能靠类型签名与官方文档推断的一律不查。经验见 [§2.12](docs/agent-lessons.md)。
+- 查证与调研超过约十分钟时，先向用户同步一次进展与已确认结论，别闷头读源码；可自行查证的事实先查证，查不到再说缺什么。
+
 ## 测试
 
 Vitest 单元测试放在 `tests/` 下，文件名以 `*.test.ts` 结尾，目录尽量与源码对应。复用 `tests/fixtures/` 中的 Obsidian 和 DOM 测试夹具。运行 `npm test`，为受影响的行为补充回归覆盖。
