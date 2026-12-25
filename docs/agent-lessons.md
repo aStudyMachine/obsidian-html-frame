@@ -436,9 +436,11 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 
 ### 5.8 正式审核排队后从管理页读取状态
 
-**现象**：发布 `0.1.2` 后执行 `Check for new releases`，报告先显示 `Pending` 或部分结果。刷新触发检查的页面会再次请求检查，并遇到冷却提示。
+**现象**：发布 `0.1.2` 后执行 `Check for new releases`，报告先显示 `Pending` 或部分结果。刷新触发检查的页面会再次请求检查，并遇到冷却提示。发布 `0.1.4` 时用 `bsk observe` 反复读取管理页，报告长时间停在 `Pending`。
 
-**对策**：请求成功后回条目管理页，按版本和 SHA 找到正式报告。等 `Completed` 后记录错误、警告、建议和 `Build verification`，再核对公开条目的实际版本。[正式审核步骤](obsidian-community-release.md#正式审核与客户端验收)
+**根因**：`Check for new releases` 点击后先跳到“A scan has been queued.”的确认页，报告在管理页异步生成；`bsk observe` 只读当前 DOM，不会让页面重新加载。`bsk navigate` 需要 `cooperate sync` 返回的 `context_id` 和顶层 `observation_id`（作为 `--context` / `--observation` 传入），传 `observation.observation_id` 会报 `this action needs an explicit current observation`。`Review branch` 预审同样需要重载才能看到从 `Pending` 变为 `Completed`。
+
+**对策**：请求成功后回条目管理页，按版本和 SHA 找到正式报告。用 `bsk navigate <管理页 URL>` 按 10–15 秒间隔真正重载轮询，直到报告显示 `Completed`；不要刷新触发检查的页面，也不要只重复 `bsk observe`。记录错误、警告、建议和 `Build verification`，再核对公开条目的实际版本。[正式审核步骤](obsidian-community-release.md#正式审核与客户端验收)
 
 ### 5.9 对照实际行为解决预检的 ESLint 问题
 
@@ -447,3 +449,23 @@ jsdom 不渲染 `srcdoc`，插入 iframe 时仍会为其空白文档触发 `load
 - 门户预审不允许用 `eslint-disable` 禁用 `obsidianmd/*` 规则，否则整次预审直接 `Failed`（`Disabling 'obsidianmd/prefer-create-el' is not allowed.`）。对 DOMParser 产生的独立文档，`obsidianmd/prefer-create-el` 不能靠宿主 `createEl` 解决：先解析 `<base>`、`<html>`/`<head>`/`<body>`、`<style>` 片段，再用 `doc.importNode` 导入目标文档，避免把宿主 DOM 元素混入解析产物。由 [iframe 单测](../tests/render/iframe.test.ts) 与 [样式单测](../tests/render/stylesheets.test.ts) 覆盖。[iframe 文档构建](../src/render/iframe.ts) · [样式内联](../src/render/stylesheets.ts)
 - `PluginSettingTab` 的 `display()` 在 Obsidian 1.13+ 已弃用；刷新设置页改用 `this.update()`，并用切换界面语言的 [设置 E2E](../tests/e2e/cases/settings.e2e.mjs) 验证页面即时刷新。
 - 样式 `!important` 告警通过提高选择器优先级消除，守卫规则在 `.internal-embed.html-frame-guarded > *:not(.html-frame-host):not(style):not(script)` 上仍保持 `display: none`，由 [实时预览 E2E](../tests/e2e/cases/live-preview.e2e.mjs) 验证。
+
+### 5.10 `bsk` 守护进程端口被占用时扩展不会跟随新端口
+
+**现象**：在托管后台任务执行 `bsk daemon start --foreground --port 47821` 报 `bind WS server on 127.0.0.1:47821 ... (os error 10048)`（端口被其他程序占用）或 `os error 10013`（端口落在系统保留段）。改在空闲端口（如 `47822`）启动后 `bsk status --json` 的 `browsers` 为 `[]`，`bsk doctor` 报 `extension connected` 失败（0 browsers connected）。
+
+**根因**：Chrome 扩展的 `Local port` 是固定值（本机为 `47821`，存在扩展 `Local Extension Settings/<扩展 ID>` 的 leveldb 中），守护进程换端口后扩展不会自动跟随；`~/.bsk/daemon.json` 残留的旧 pid/端口记录会误导排查。`bsk status`、`bsk doctor` 不接受 `--port`，端口只在 `daemon start` 时指定。
+
+**对策**：先用 `netstat -ano | grep ':47821 '` 找到占用端口的进程并确认它是什么程序（本次为 `ZCode.exe`）；请用户退出该程序，或请用户在 Chrome 扩展弹窗把 `Local port` 改成新端口。然后在托管后台任务里以 `BSK_AUTO_START=0 bsk daemon start --foreground --port <端口> --daemon-idle 24h` 启动，在另一次独立 shell 调用里用 `BSK_AUTO_START=0 bsk status --json` 与 `BSK_AUTO_START=0 bsk doctor` 确认 `ws_port` 正确、`extension connected` 为 ok 且 `browsers` 至少有 1 个。不要改系统端口排除、不要删 `~/.bsk` 运行时文件，也不要只换端口不改扩展。
+
+### 5.11 门户条目管理页直达地址
+
+**现象**：从公开条目页逐级点进账号、插件列表再到管理页，多绕几步，且 `bsk` 每次页面切换都要重新 `cooperate sync` 取控制上下文。
+
+**对策**：直接用已登录 Chrome 打开 `https://community.obsidian.md/account/plugins/html-frame`。`Review branch`（候选预审，输入完整候选 SHA 后等待 `Completed` 且 0 Error）、`Check for new releases`（正式审核）以及历史报告都在这一页。该条目已存在，不走 `New plugin`。[社区条目管理页](https://community.obsidian.md/account/plugins/html-frame) · [发版手册](obsidian-community-release.md#验收候选提交)
+
+### 5.12 面向普通用户的发布说明写法
+
+**现象**：发版说明按内部实现术语写（`layer`/`supports`/`media`、菱形依赖、`@import`、游离卡片、守卫样式、iframe），普通用户看不出对自己有什么影响。
+
+**对策**：参考 [sub-page 0.2.1](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.1) 的公开 Release 风格：中英双语各一节，小节用「Bug fixes / 问题修复」「Compatibility / 兼容性」，每条写成 `* **短标题**：用户可感知的结果`；把技术细节改写成实际表现，限制（如不会自动跳到锚点）照实保留。改完同步更新 `CHANGELOG.md` 的当版摘要并跑 `npm run release:check`；只改说明文件时，在干净检出重新检出候选并复核 `npm run check` 与校验摘要即可，产物不变时无需重跑全量 E2E。[0.1.4 发布说明](release-notes/0.1.4.md)
